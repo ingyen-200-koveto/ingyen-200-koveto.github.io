@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>ROB RUN – Rablás &amp; Menekülés</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --line:#2a313c;
+    --txt:#e6edf3; --muted:#8b949e; --acc:#ffcf33; --red:#ff4d4d;
+    --blue:#4d8dff; --green:#39d98a;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;overflow:hidden;}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;}
+  canvas{display:block;background:#11161d;touch-action:none;}
+
+  /* HUD */
+  #hud{position:fixed;inset:0;pointer-events:none;font-weight:600;}
+  .hud-top{position:absolute;top:10px;left:0;right:0;display:flex;
+    justify-content:space-between;padding:0 14px;align-items:flex-start;gap:10px;}
+  .pill{background:rgba(22,27,34,.85);border:1px solid var(--line);
+    border-radius:10px;padding:8px 12px;backdrop-filter:blur(4px);}
+  .big{font-size:20px}
+  .muted{color:var(--muted);font-size:12px;font-weight:600;}
+  #stars{font-size:20px;letter-spacing:2px;color:#444;}
+  #stars b{color:var(--red);}
+  #bag{color:var(--acc)}
+  #banked{color:var(--green)}
+  #timer{font-variant-numeric:tabular-nums}
+  #msg{position:absolute;top:84px;left:0;right:0;text-align:center;
+    font-size:15px;color:var(--acc);text-shadow:0 2px 8px #000;min-height:20px;}
+
+  /* progress bar */
+  #robwrap{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);
+    width:200px;height:12px;background:#000a;border:1px solid var(--line);
+    border-radius:8px;overflow:hidden;display:none;}
+  #robbar{height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--red));}
+
+  /* screens */
+  .screen{position:fixed;inset:0;background:rgba(10,13,18,.92);display:flex;
+    align-items:center;justify-content:center;padding:20px;z-index:20;
+    backdrop-filter:blur(6px);}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:26px;max-width:460px;width:100%;box-shadow:0 20px 60px #000a;}
+  .card h1{margin:0 0 4px;font-size:34px;letter-spacing:1px;}
+  .card h1 span{color:var(--acc)}
+  .card .sub{color:var(--muted);margin:0 0 18px;font-size:14px;line-height:1.5}
+  .rules{font-size:13px;color:var(--muted);line-height:1.7;margin:0 0 20px;
+    background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:14px;}
+  .rules b{color:var(--txt)}
+  .key{display:inline-block;background:#222a35;border:1px solid var(--line);
+    border-radius:6px;padding:1px 7px;color:var(--txt);font-size:12px;}
+  button.btn{appearance:none;border:0;cursor:pointer;width:100%;padding:14px;
+    font-size:17px;font-weight:800;border-radius:12px;background:var(--acc);
+    color:#1a1200;letter-spacing:.5px;}
+  button.btn:active{transform:translateY(1px)}
+  button.btn.ghost{background:#222a35;color:var(--txt);border:1px solid var(--line);margin-top:10px;}
+  .stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line);font-size:15px;}
+  .stat:last-child{border:0}
+  .stat b{color:var(--acc)}
+  .shoprow{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;}
+  .shoprow .info{font-size:14px}
+  .shoprow .info small{display:block;color:var(--muted);font-size:12px}
+  .buy{appearance:none;border:0;cursor:pointer;padding:9px 14px;border-radius:9px;
+    background:var(--green);color:#042018;font-weight:800;white-space:nowrap;}
+  .buy:disabled{background:#2a313c;color:#6b7280;cursor:not-allowed}
+  .buy.max{background:#2a313c;color:var(--muted)}
+
+  /* touch controls */
+  #touch{position:fixed;inset:0;z-index:15;display:none;pointer-events:none;}
+  #stick{position:absolute;left:24px;bottom:24px;width:140px;height:140px;
+    border-radius:50%;background:rgba(255,255,255,.06);border:1px solid var(--line);
+    pointer-events:auto;}
+  #nub{position:absolute;left:45px;top:45px;width:50px;height:50px;border-radius:50%;
+    background:rgba(255,207,51,.6);}
+  #act{position:absolute;right:28px;bottom:48px;width:96px;height:96px;border-radius:50%;
+    background:rgba(255,77,77,.65);border:1px solid #fff3;pointer-events:auto;
+    color:#fff;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center;}
+  @media (hover:none) and (pointer:coarse){ #touch.on{display:block} }
+  .hide{display:none !important}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv"></canvas></div>
+
+<div id="hud">
+  <div class="hud-top">
+    <div class="pill">
+      <div class="muted">ZSÁKMÁNY (nem biztos)</div>
+      <div class="big" id="bag">$0</div>
+    </div>
+    <div class="pill" style="text-align:center">
+      <div class="muted">KÖRÖZÉS</div>
+      <div id="stars">★★★★★</div>
+    </div>
+    <div class="pill" style="text-align:right">
+      <div class="muted">BANKOLT &nbsp;·&nbsp; IDŐ</div>
+      <div class="big"><span id="banked">$0</span> · <span id="timer">2:00</span></div>
+    </div>
+  </div>
+  <div id="msg"></div>
+  <div id="robwrap"><div id="robbar"></div></div>
+</div>
+
+<div id="touch">
+  <div id="stick"><div id="nub"></div></div>
+  <div id="act">RABOL</div>
+</div>
+
+<!-- START -->
+<div class="screen" id="startScreen">
+  <div class="card">
+    <h1>ROB <span>RUN</span></h1>
+    <p class="sub">Rablás &amp; menekülés. Pakold tele a zsákot, és érj a felvásárlóhoz, mielőtt a zsaruk elkapnak.</p>
+    <div class="rules">
+      <b>Mozgás:</b> <span class="key">W A S D</span> vagy nyilak (mobilon joystick)<br>
+      <b>Rablás:</b> állj a <span style="color:var(--acc)">$ célpontra</span> és tartsd a <span class="key">SPACE</span> / <span class="key">E</span> gombot<br>
+      <b>Bankolás:</b> vidd a zsákmányt a <span style="color:var(--green)">zöld REJTEKHELYRE</span> — csak ott válik biztossá a pénz<br>
+      <b>Figyelem:</b> ha egy <span style="color:var(--blue)">zsaru</span> elkap zsákmánnyal, mindent elveszítesz. Minél több a csillag, annál több a rendőr.
+    </div>
+    <button class="btn" id="startBtn">INDÍTÁS</button>
+  </div>
+</div>
+
+<!-- UPGRADE / ROUND END -->
+<div class="screen hide" id="shopScreen">
+  <div class="card">
+    <h1 id="shopTitle">Nap vége</h1>
+    <p class="sub" id="shopSub">Költsd el a bankolt pénzt fejlesztésekre, aztán tovább a következő körre.</p>
+    <div style="margin-bottom:14px">
+      <div class="stat"><span>Ebben a körben bankolva</span><b id="roundCash">$0</b></div>
+      <div class="stat"><span>Össz vagyon (költhető)</span><b id="totalCash">$0</b></div>
+    </div>
+    <div id="shopList"></div>
+    <button class="btn" id="nextBtn">KÖVETKEZŐ KÖR →</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="screen hide" id="overScreen">
+  <div class="card">
+    <h1 id="overTitle">Elkaptak!</h1>
+    <p class="sub" id="overSub"></p>
+    <div style="margin-bottom:16px">
+      <div class="stat"><span>Elért kör</span><b id="ovRound">1</b></div>
+      <div class="stat"><span>Összes bankolt pénz</span><b id="ovCash">$0</b></div>
+      <div class="stat"><span>Legtöbb egyszerre vitt zsákmány</span><b id="ovBag">$0</b></div>
+    </div>
+    <button class="btn" id="againBtn">ÚJRA</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ===================== ROB RUN – egyszerűsített böngészős változat ===================== */
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+// ---- világ méretek ----
+const TILE = 64;
+const COLS = 28, ROWS = 20;             // világ rácsmérete
+const W = COLS*TILE, H = ROWS*TILE;
+
+// ---- állapot ----
+let state = 'start';   // start | play | shop | over
+let keys = {};
+let last = 0;
+
+const game = {
+  round:1,
+  timeLeft:120,          // mp / kör
+  bag:0,                 // nem biztos zsákmány
+  bankedRound:0,         // ebben a körben bankolt
+  totalCash:0,           // összes vagyon (költhető upgrade-re)
+  maxBagEver:0,
+  wanted:0,              // 0..5 (lebeg)
+  heatTimer:0,
+};
+
+// ---- fejlesztések ----
+const up = {
+  speed:0,     // sebesség
+  bag:0,       // zsák kapacitás
+  rob:0,       // rablási sebesség
+  smoke:0,     // füstbomba töltet
+};
+const UPGRADES = [
+  {k:'speed', name:'Futócipő',   desc:'Gyorsabb mozgás',        max:5, cost:i=>120+i*140},
+  {k:'bag',   name:'Nagy hátizsák', desc:'+$600 zsákkapacitás', max:5, cost:i=>150+i*160},
+  {k:'rob',   name:'Feszítővas',  desc:'Gyorsabb rablás',       max:5, cost:i=>140+i*150},
+  {k:'smoke', name:'Füstbomba',   desc:'+1 töltet (E: zsarukat lerázod)', max:3, cost:i=>250+i*250},
+];
+function bagCap(){ return 800 + up.bag*600; }
+function playerSpeed(){ return 2.3 + up.speed*0.42; }
+function robSpeed(){ return 0.55 + up.rob*0.22; }   // progress/sec
+
+// ---- pálya: épületek (tömör téglalapok) és utak ----
+let buildings = [];   // {x,y,w,h}
+let targets = [];      // {x,y,r, type:'shop'|'bank', value, cooldown, progress, robbed}
+let hideout = null;    // {x,y,r}
+let smokes = [];       // aktív füst zónák
+
+function buildMap(){
+  buildings = []; targets = [];
+  // keret-falak
+  const wall = 24;
+  buildings.push({x:-wall,y:-wall,w:W+wall*2,h:wall});          // felső
+  buildings.push({x:-wall,y:H,w:W+wall*2,h:wall});             // alsó
+  buildings.push({x:-wall,y:0,w:wall,h:H});                     // bal
+  buildings.push({x:W,y:0,w:wall,h:H});                         // jobb
+
+  // városi háztömbök rács szerint, köztük utak
+  const blockW = 3, blockH = 3;     // tile-ban
+  const gap = 2;                     // út szélesség tile-ban
+  const spots = [];                  // lehetséges célpont-helyek
+  for(let by=1; by<ROWS-blockH; by+=blockH+gap){
+    for(let bx=1; bx<COLS-blockW; bx+=blockW+gap){
+      const x=bx*TILE, y=by*TILE, w=blockW*TILE, h=blockH*TILE;
+      buildings.push({x,y,w,h});
+      spots.push({x:x+w/2, y:y+h+gap*TILE/2*0.0 + h*0, cx:x+w/2, cy:y+h+6});
+      // célpont marker az épület alja elé (útra)
+      spots[spots.length-1] = {x:x+w/2, y:y+h+8};
+    }
+  }
+
+  // rejtekhely – bal alsó sarok útján
+  hideout = {x: TILE*1.2, y: H-TILE*1.3, r: 46};
+
+  // célpontok kiosztása: néhány bank, több bolt
+  shuffle(spots);
+  const nTargets = Math.min(spots.length, 7 + Math.floor(game.round/2));
+  for(let i=0;i<nTargets;i++){
+    const s = spots[i];
+    const isBank = (i % 4 === 0);
+    targets.push({
+      x:s.x, y:s.y, r:24,
+      type: isBank?'bank':'shop',
+      base: isBank? 900 : 320,
+      value: 0, progress:0, robbed:false, cooldown:0,
+    });
+    rollTargetValue(targets[targets.length-1]);
+  }
+}
+function rollTargetValue(t){
+  const scale = 1 + (game.round-1)*0.15;
+  const v = t.base * scale * (0.8 + Math.random()*0.6);
+  t.value = Math.round(v/10)*10;
+}
+
+// ---- entitások ----
+let player = {x:0,y:0,r:16, vx:0,vy:0, dirx:0,diry:1, robbing:false, robTarget:null, smokeCd:0};
+let cops = [];   // {x,y,r,vx,vy, speed, chase}
+
+function spawnPlayer(){
+  player.x = hideout.x; player.y = hideout.y-TILE;
+  player.robbing=false; player.robTarget=null;
+}
+
+function spawnCopWave(){
+  // körözési szint szerint cél-darabszám
+  const want = Math.round(game.wanted);
+  const target = Math.min(8, want*2);
+  while(cops.length < target){
+    // spawn a pálya szélén, játékostól távol
+    let x,y, tries=0;
+    do{
+      const edge = Math.floor(Math.random()*4);
+      if(edge===0){x=Math.random()*W;y=30;}
+      else if(edge===1){x=Math.random()*W;y=H-30;}
+      else if(edge===2){x=30;y=Math.random()*H;}
+      else {x=W-30;y=Math.random()*H;}
+      tries++;
+    } while(dist(x,y,player.x,player.y)<300 && tries<20);
+    cops.push({x,y,r:15,vx:0,vy:0, speed: 1.9 + want*0.14 + game.round*0.05, stuck:0});
+  }
+  // ha csökkent a körözés, lassan tűnnek el (a frissítésben kezeljük)
+}
+
+// ---- segéd ----
+function dist(ax,ay,bx,by){const dx=ax-bx,dy=ay-by;return Math.hypot(dx,dy);}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}}
+function clamp(v,a,b){return v<a?a:v>b?b:v;}
+function money(n){return '$'+Math.round(n).toLocaleString('en-US');}
+
+// ---- ütközés: kör vs téglalap, kitolás ----
+function collideBuildings(e){
+  for(const b of buildings){
+    const nx = clamp(e.x, b.x, b.x+b.w);
+    const ny = clamp(e.y, b.y, b.y+b.h);
+    const dx = e.x-nx, dy=e.y-ny;
+    const d2 = dx*dx+dy*dy;
+    if(d2 < e.r*e.r){
+      const d = Math.sqrt(d2)||0.001;
+      const push = e.r - d;
+      if(d2===0){ // középen → told lefelé
+        e.y += e.r;
+      } else {
+        e.x += (dx/d)*push;
+        e.y += (dy/d)*push;
+      }
+    }
+  }
+}
+
+/* ===================== INPUT ===================== */
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) e.preventDefault();
+  if(k==='e' && state==='play') tryUseSmoke();
+});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+
+// touch
+const touch={active:false,dx:0,dy:0,rob:false};
+const stick=document.getElementById('stick'), nub=document.getElementById('nub'), act=document.getElementById('act');
+function isTouch(){return window.matchMedia('(hover:none) and (pointer:coarse)').matches;}
+function setupTouch(){
+  if(!isTouch()) return;
+  document.getElementById('touch').classList.add('on');
+  let id=null, cx=0, cy=0;
+  const R=45;
+  stick.addEventListener('touchstart',e=>{const t=e.changedTouches[0];id=t.identifier;const r=stick.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;touch.active=true;e.preventDefault();},{passive:false});
+  stick.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier!==id)continue;let dx=t.clientX-cx,dy=t.clientY-cy;const d=Math.hypot(dx,dy)||1;const cl=Math.min(d,R);dx=dx/d*cl;dy=dy/d*cl;nub.style.left=(45+dx)+'px';nub.style.top=(45+dy)+'px';touch.dx=dx/R;touch.dy=dy/R;}e.preventDefault();},{passive:false});
+  const end=e=>{for(const t of e.changedTouches){if(t.identifier===id){id=null;touch.active=false;touch.dx=touch.dy=0;nub.style.left='45px';nub.style.top='45px';}}};
+  stick.addEventListener('touchend',end);stick.addEventListener('touchcancel',end);
+  act.addEventListener('touchstart',e=>{touch.rob=true;tryUseSmoke();e.preventDefault();},{passive:false});
+  act.addEventListener('touchend',e=>{touch.rob=false;e.preventDefault();},{passive:false});
+}
+
+/* ===================== GOMBOK / KÉPERNYŐK ===================== */
+const el=id=>document.getElementById(id);
+el('startBtn').onclick=()=>startGame();
+el('againBtn').onclick=()=>startGame();
+el('nextBtn').onclick=()=>{ el('shopScreen').classList.add('hide'); nextRound(); };
+
+function startGame(){
+  game.round=1; game.totalCash=0; game.maxBagEver=0;
+  up.speed=up.bag=up.rob=up.smoke=0;
+  player.smokeCd=0;
+  el('startScreen').classList.add('hide');
+  el('overScreen').classList.add('hide');
+  el('shopScreen').classList.add('hide');
+  beginRound();
+}
+
+function beginRound(){
+  game.timeLeft = 120;
+  game.bag=0; game.bankedRound=0; game.wanted=0; game.heatTimer=0;
+  cops=[]; smokes=[];
+  player.smoke = up.smoke;        // töltet körönként
+  buildMap();
+  spawnPlayer();
+  state='play';
+  flash('1. célpont: sárga $ — rabolj, majd vidd a zöld rejtekhelyre!',2.5);
+}
+
+function endRoundSuccessOrTime(){
+  state='shop';
+  el('roundCash').textContent = money(game.bankedRound);
+  el('totalCash').textContent = money(game.totalCash);
+  el('shopTitle').textContent = game.round+'. kör vége';
+  renderShop();
+  el('shopScreen').classList.remove('hide');
+}
+function nextRound(){
+  game.round++;
+  beginRound();
+}
+
+function gameOver(reason){
+  state='over';
+  el('overTitle').textContent = reason==='bust' ? 'Elkaptak! 🚨' : 'Lejárt az idő ⏱';
+  el('overSub').textContent = reason==='bust'
+    ? 'A zsaruk lefüleltek a zsákmánnyal. A nem bankolt pénz mind odaveszett.'
+    : 'Kifutottál az időből ebben a körben.';
+  el('ovRound').textContent = game.round;
+  el('ovCash').textContent = money(game.totalCash);
+  el('ovBag').textContent = money(game.maxBagEver);
+  el('overScreen').classList.remove('hide');
+}
+
+function renderShop(){
+  const list=el('shopList'); list.innerHTML='';
+  for(const u of UPGRADES){
+    const lvl=up[u.k], maxed=lvl>=u.max, cost=u.cost(lvl);
+    const row=document.createElement('div'); row.className='shoprow';
+    row.innerHTML=`<div class="info"><b>${u.name}</b> <small>${u.desc} — szint ${lvl}/${u.max}</small></div>`;
+    const b=document.createElement('button'); b.className='buy';
+    if(maxed){b.textContent='MAX';b.classList.add('max');b.disabled=true;}
+    else { b.textContent=money(cost); b.disabled = game.totalCash<cost;
+      b.onclick=()=>{ if(game.totalCash>=cost){game.totalCash-=cost; up[u.k]++; el('totalCash').textContent=money(game.totalCash); renderShop(); } };
+    }
+    row.appendChild(b); list.appendChild(row);
+  }
+}
+
+let msgTimer=0;
+function flash(text,sec=2){ el('msg').textContent=text; msgTimer=sec; }
+
+/* ===================== FÜSTBOMBA ===================== */
+function tryUseSmoke(){
+  if(state!=='play') return;
+  if(player.smoke>0){
+    player.smoke--;
+    smokes.push({x:player.x,y:player.y,r:14,max:150,life:3.0});
+    flash('💨 Füstbomba! A közeli zsaruk elvesztettek.',1.4);
+    // a közeli zsarukat "megzavarjuk": eltoljuk és lassítjuk
+    for(const c of cops){ if(dist(c.x,c.y,player.x,player.y)<170){ c.stuck=1.6; } }
+  }
+}
+
+/* ===================== FŐ CIKLUS ===================== */
+function update(dt){
+  if(state!=='play') return;
+
+  // idő
+  game.timeLeft -= dt;
+  if(game.timeLeft<=0){ game.timeLeft=0; endRoundSuccessOrTime(); return; }
+
+  // input vektor
+  let ix=0, iy=0;
+  if(keys['w']||keys['arrowup']) iy-=1;
+  if(keys['s']||keys['arrowdown']) iy+=1;
+  if(keys['a']||keys['arrowleft']) ix-=1;
+  if(keys['d']||keys['arrowright']) ix+=1;
+  if(touch.active){ ix+=touch.dx; iy+=touch.dy; }
+  const mag=Math.hypot(ix,iy);
+  if(mag>1){ ix/=mag; iy/=mag; }
+
+  // rablás gomb?
+  const robHeld = keys[' ']||keys['e']||touch.rob;
+
+  // célpont a közelben?
+  let near=null, nd=1e9;
+  for(const t of targets){
+    if(t.robbed && t.cooldown<=0) continue;
+    const d=dist(player.x,player.y,t.x,t.y);
+    if(d<t.r+player.r+6 && d<nd){nd=d;near=t;}
+  }
+
+  // rablási logika
+  player.robbing=false;
+  if(robHeld && near && !near.robbed && mag<0.2){
+    player.robbing=true; player.robTarget=near;
+    near.progress += robSpeed()*dt;
+    // körözés lassan emelkedik rablás közben
+    game.wanted = Math.min(5, game.wanted + dt*0.25);
+    game.heatTimer=0;
+    if(near.progress>=1){
+      // zsákmány! korlátozva a kapacitással
+      const room = bagCap()-game.bag;
+      const gain = Math.min(near.value, Math.max(0,room));
+      game.bag += gain;
+      near.robbed=true; near.cooldown=14; near.progress=0;
+      game.wanted = Math.min(5, game.wanted + (near.type==='bank'?1.4:0.7));
+      flash((near.type==='bank'?'🏦 BANK kirabolva! ':'🏪 Bolt kirabolva! ')+money(gain)+' — menekülj!',2);
+      spawnCopWave();
+    }
+  } else {
+    // nem rabol → mozog
+    player.x += ix*playerSpeed()*dt*60/ (1);
+    player.y += iy*playerSpeed()*dt*60/ (1);
+    if(mag>0.1){ player.dirx=ix; player.diry=iy; }
+    collideBuildings(player);
+  }
+
+  // célpontok cooldown + visszatöltődés
+  for(const t of targets){
+    if(t.cooldown>0){ t.cooldown-=dt; if(t.cooldown<=0){ t.robbed=false; rollTargetValue(t);} }
+  }
+
+  // bankolás a rejtekhelyen
+  if(dist(player.x,player.y,hideout.x,hideout.y) < hideout.r){
+    if(game.bag>0){
+      game.totalCash += game.bag;
+      game.bankedRound += game.bag;
+      flash('✅ Bankolva: '+money(game.bag)+' — biztonságban!',2);
+      game.bag=0;
+    }
+    // menedék csökkenti a körözést
+    game.wanted = Math.max(0, game.wanted - dt*1.1);
+  }
+
+  // max zsák rögzítése
+  if(game.bag>game.maxBagEver) game.maxBagEver=game.bag;
+
+  // körözés lecsengése, ha nyugton van
+  game.heatTimer += dt;
+  if(game.heatTimer>4 && !player.robbing){
+    game.wanted = Math.max(0, game.wanted - dt*0.12);
+  }
+
+  // zsaruk száma a körözéshez igazodik
+  const wantCops = Math.min(8, Math.round(game.wanted)*2);
+  if(cops.length < wantCops) spawnCopWave();
+  while(cops.length > wantCops && cops.length>0){
+    // a legtávolabbit "visszavonjuk"
+    let fi=0,fd=-1; cops.forEach((c,i)=>{const d=dist(c.x,c.y,player.x,player.y);if(d>fd){fd=d;fi=i;}});
+    if(fd>420) cops.splice(fi,1); else break;
+  }
+
+  // zsaruk mozgása – egyszerű üldözés + egymás taszítása
+  for(const c of cops){
+    if(c.stuck>0){ c.stuck-=dt; continue; }
+    let dx=player.x-c.x, dy=player.y-c.y; const d=Math.hypot(dx,dy)||1;
+    dx/=d; dy/=d;
+    // kis szeparáció a többi zsarutól
+    let sx=0,sy=0;
+    for(const o of cops){ if(o===c) continue; const od=dist(c.x,c.y,o.x,o.y); if(od<34&&od>0){ sx+=(c.x-o.x)/od; sy+=(c.y-o.y)/od; } }
+    const sp=c.speed;
+    c.x += (dx*0.85 + sx*0.5)*sp*dt*60/1;
+    c.y += (dy*0.85 + sy*0.5)*sp*dt*60/1;
+    collideBuildings(c);
+    // elkapás
+    if(dist(c.x,c.y,player.x,player.y) < c.r+player.r-4){
+      if(game.bag>0){ gameOver('bust'); return; }
+      else {
+        // nincs zsákmány → csak ellöki és csökkenti a körözést
+        const ang=Math.atan2(player.y-c.y,player.x-c.x);
+        player.x+=Math.cos(ang)*40; player.y+=Math.sin(ang)*40;
+        collideBuildings(player);
+        game.wanted=Math.max(0,game.wanted-0.6);
+        c.stuck=0.8;
+      }
+    }
+  }
+
+  // füstök élettartam
+  for(const s of smokes){ s.life-=dt; s.r = Math.min(s.max, s.r+200*dt); }
+  smokes = smokes.filter(s=>s.life>0);
+
+  if(msgTimer>0){ msgTimer-=dt; if(msgTimer<=0) el('msg').textContent=''; }
+}
+
+/* ===================== KAMERA + RAJZOLÁS ===================== */
+let cam={x:0,y:0};
+function draw(){
+  const vw=cv.width, vh=cv.height;
+  // kamera a játékosra
+  cam.x = clamp(player.x - vw/2, 0, Math.max(0,W-vw));
+  cam.y = clamp(player.y - vh/2, 0, Math.max(0,H-vh));
+  if(W<vw) cam.x=(W-vw)/2;
+  if(H<vh) cam.y=(H-vh)/2;
+
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle='#0b0f14'; ctx.fillRect(0,0,vw,vh);
+  ctx.translate(-cam.x,-cam.y);
+
+  // út/aszfalt háttér
+  ctx.fillStyle='#161d26'; ctx.fillRect(0,0,W,H);
+  // úthálózat halvány csíkok
+  ctx.strokeStyle='#1f2a36'; ctx.lineWidth=2;
+  for(let x=0;x<=W;x+=TILE){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<=H;y+=TILE){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  // épületek
+  for(const b of buildings){
+    if(b.w<0||b.h<0) continue;
+    ctx.fillStyle='#2b3440';
+    ctx.fillRect(b.x,b.y,b.w,b.h);
+    ctx.fillStyle='#232b35';
+    ctx.fillRect(b.x+4,b.y+4,b.w-8,b.h-8);
+    // ablakok
+    ctx.fillStyle='#3a4553';
+    for(let wy=b.y+14; wy<b.y+b.h-10; wy+=22)
+      for(let wx=b.x+14; wx<b.x+b.w-10; wx+=22)
+        ctx.fillRect(wx,wy,10,10);
+  }
+
+  // rejtekhely
+  if(hideout){
+    const pulse = 0.5+0.5*Math.sin(performance.now()/300);
+    ctx.fillStyle='rgba(57,217,138,'+(0.15+0.12*pulse)+')';
+    ctx.beginPath(); ctx.arc(hideout.x,hideout.y,hideout.r,0,7); ctx.fill();
+    ctx.strokeStyle='#39d98a'; ctx.lineWidth=3; ctx.stroke();
+    ctx.fillStyle='#39d98a'; ctx.font='bold 13px system-ui'; ctx.textAlign='center';
+    ctx.fillText('REJTEKHELY', hideout.x, hideout.y-hideout.r-6);
+    ctx.font='22px system-ui'; ctx.fillText('🏠',hideout.x,hideout.y+8);
+  }
+
+  // célpontok
+  for(const t of targets){
+    const avail = !t.robbed;
+    ctx.globalAlpha = avail?1:0.35;
+    ctx.fillStyle = t.type==='bank' ? '#ffcf33' : '#ffd98a';
+    ctx.beginPath(); ctx.arc(t.x,t.y,t.r,0,7); ctx.fill();
+    ctx.fillStyle='#1a1200'; ctx.font='bold 20px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(t.type==='bank'?'🏦':'$', t.x, t.y+1);
+    if(avail){
+      ctx.fillStyle='#fff'; ctx.font='bold 11px system-ui';
+      ctx.fillText(money(t.value), t.x, t.y-t.r-8);
+    } else {
+      ctx.fillStyle='#8b949e'; ctx.font='bold 11px system-ui';
+      ctx.fillText(Math.ceil(t.cooldown)+'s', t.x, t.y+1+0);
+    }
+    ctx.globalAlpha=1;
+  }
+  ctx.textBaseline='alphabetic';
+
+  // füst
+  for(const s of smokes){
+    ctx.fillStyle='rgba(200,210,220,'+(0.35*Math.min(1,s.life))+')';
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,7); ctx.fill();
+  }
+
+  // zsaruk
+  for(const c of cops){
+    ctx.fillStyle='#4d8dff';
+    ctx.beginPath(); ctx.arc(c.x,c.y,c.r,0,7); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='14px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('🚓',c.x,c.y+1);
+    // villogó
+    const t=performance.now();
+    ctx.fillStyle = (Math.floor(t/150)%2)?'#ff4d4d':'#4dffff';
+    ctx.fillRect(c.x-6,c.y-c.r-4,5,3); ctx.fillStyle=(Math.floor(t/150)%2)?'#4dffff':'#ff4d4d'; ctx.fillRect(c.x+1,c.y-c.r-4,5,3);
+  }
+  ctx.textBaseline='alphabetic';
+
+  // játékos
+  ctx.save();
+  ctx.translate(player.x,player.y);
+  // zsákmány-aura
+  if(game.bag>0){
+    ctx.fillStyle='rgba(255,207,51,'+(0.1+0.1*Math.sin(performance.now()/200))+')';
+    ctx.beginPath(); ctx.arc(0,0,player.r+10,0,7); ctx.fill();
+  }
+  ctx.fillStyle = player.robbing ? '#ffcf33' : '#e6edf3';
+  ctx.beginPath(); ctx.arc(0,0,player.r,0,7); ctx.fill();
+  ctx.fillStyle='#161b22'; ctx.font='16px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('🏃',0,1);
+  ctx.restore();
+  ctx.textBaseline='alphabetic';
+
+  // HUD canvas: minimap jobbra lent
+  drawMinimap(vw,vh);
+}
+
+function drawMinimap(vw,vh){
+  const mw=150, mh=Math.round(mw*H/W), pad=12;
+  const ox=vw-mw-pad+cam.x, oy=vh-mh-pad+cam.y;
+  ctx.globalAlpha=0.85;
+  ctx.fillStyle='#0b0f14'; ctx.fillRect(ox,oy,mw,mh);
+  ctx.strokeStyle='#2a313c'; ctx.lineWidth=1; ctx.strokeRect(ox,oy,mw,mh);
+  const sx=mw/W, sy=mh/H;
+  ctx.fillStyle='#39d98a'; ctx.fillRect(ox+hideout.x*sx-2,oy+hideout.y*sy-2,4,4);
+  for(const t of targets){ if(t.robbed)continue; ctx.fillStyle=t.type==='bank'?'#ffcf33':'#ffd98a'; ctx.fillRect(ox+t.x*sx-1,oy+t.y*sy-1,3,3);}
+  for(const c of cops){ ctx.fillStyle='#4d8dff'; ctx.fillRect(ox+c.x*sx-1,oy+c.y*sy-1,3,3);}
+  ctx.fillStyle='#fff'; ctx.fillRect(ox+player.x*sx-2,oy+player.y*sy-2,4,4);
+  ctx.globalAlpha=1;
+}
+
+/* ===================== HUD DOM FRISSÍTÉS ===================== */
+function syncHUD(){
+  el('bag').textContent = money(game.bag) + ' / ' + money(bagCap());
+  el('banked').textContent = money(game.totalCash);
+  const w=Math.round(game.wanted);
+  el('stars').innerHTML = '<b>'+'★'.repeat(w)+'</b>'+'★'.repeat(5-w);
+  const m=Math.floor(game.timeLeft/60), s=Math.floor(game.timeLeft%60);
+  el('timer').textContent = m+':'+String(s).padStart(2,'0');
+  // füstbomba jelzés az ACT gombon
+  if(isTouch()) act.textContent = player.robbing?'RABOL…': (player.smoke>0? '💨'+player.smoke+' RABOL' : 'RABOL');
+}
+
+/* ===================== LOOP ===================== */
+function loop(ts){
+  const dt=Math.min(0.033,(ts-last)/1000)||0; last=ts;
+  update(dt);
+  if(state==='play'){ draw(); }
+  syncHUD();
+  requestAnimationFrame(loop);
+}
+
+/* ===================== RESIZE ===================== */
+function resize(){
+  const maxW=Math.min(window.innerWidth, 1100);
+  const maxH=window.innerHeight;
+  cv.width=Math.floor(maxW); cv.height=Math.floor(maxH);
+}
+addEventListener('resize',resize);
+
+/* ===================== INDÍTÁS ===================== */
+resize();
+setupTouch();
+buildMap(); spawnPlayer();   // háttér, amíg a start képernyő van
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
