@@ -3,691 +3,998 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>ROB RUN – Rablás &amp; Menekülés</title>
+<title>ROB RUN – 3D Crime Sandbox</title>
 <style>
   :root{
-    --bg:#0e1116; --panel:#161b22; --line:#2a313c;
-    --txt:#e6edf3; --muted:#8b949e; --acc:#ffcf33; --red:#ff4d4d;
-    --blue:#4d8dff; --green:#39d98a;
+    --txt:#e9eef5; --muted:#9aa6b2; --acc:#ffcf33; --red:#ff4d4d;
+    --blue:#4d8dff; --green:#39d98a; --line:#2a313c; --panel:#141a22;
   }
-  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
-    font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;overflow:hidden;}
-  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;}
-  canvas{display:block;background:#11161d;touch-action:none;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0d12;color:var(--txt);
+    font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;}
+  #app{position:fixed;inset:0;}
+  canvas{display:block;}
+
+  /* crosshair */
+  #cross{position:fixed;left:50%;top:50%;width:24px;height:24px;transform:translate(-50%,-50%);
+    pointer-events:none;z-index:8;opacity:.9;display:none;}
+  #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000;}
+  #cross:before{left:11px;top:2px;width:2px;height:20px;}
+  #cross:after{top:11px;left:2px;height:2px;width:20px;}
+  #cross .dot{position:absolute;left:10px;top:10px;width:4px;height:4px;background:var(--red);border-radius:50%;}
 
   /* HUD */
-  #hud{position:fixed;inset:0;pointer-events:none;font-weight:600;}
-  .hud-top{position:absolute;top:10px;left:0;right:0;display:flex;
-    justify-content:space-between;padding:0 14px;align-items:flex-start;gap:10px;}
-  .pill{background:rgba(22,27,34,.85);border:1px solid var(--line);
-    border-radius:10px;padding:8px 12px;backdrop-filter:blur(4px);}
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:6;font-weight:700;display:none;}
+  .tl{position:absolute;top:12px;left:12px;}
+  .tr{position:absolute;top:12px;right:12px;text-align:right;}
+  .bl{position:absolute;left:12px;bottom:12px;}
+  .br{position:absolute;right:12px;bottom:12px;text-align:right;}
+  .pill{background:rgba(16,21,28,.72);border:1px solid var(--line);border-radius:10px;
+    padding:8px 12px;backdrop-filter:blur(4px);margin-bottom:8px;display:inline-block;}
+  .muted{color:var(--muted);font-size:11px;letter-spacing:.5px;font-weight:700}
   .big{font-size:20px}
-  .muted{color:var(--muted);font-size:12px;font-weight:600;}
-  #stars{font-size:20px;letter-spacing:2px;color:#444;}
-  #stars b{color:var(--red);}
-  #bag{color:var(--acc)}
-  #banked{color:var(--green)}
-  #timer{font-variant-numeric:tabular-nums}
-  #msg{position:absolute;top:84px;left:0;right:0;text-align:center;
-    font-size:15px;color:var(--acc);text-shadow:0 2px 8px #000;min-height:20px;}
-
-  /* progress bar */
-  #robwrap{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);
-    width:200px;height:12px;background:#000a;border:1px solid var(--line);
-    border-radius:8px;overflow:hidden;display:none;}
-  #robbar{height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--red));}
+  #bag{color:var(--acc)} #banked{color:var(--green)}
+  #stars{font-size:19px;letter-spacing:2px;color:#3a4150}
+  #stars b{color:var(--red)}
+  /* health */
+  #hpwrap{width:220px;height:14px;background:#0009;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:3px}
+  #hp{height:100%;width:100%;background:linear-gradient(90deg,#ff4d4d,#ff9a4d);transition:width .12s}
+  /* weapon / ammo */
+  #weap{font-size:15px}
+  #ammo{font-size:26px;color:var(--acc)}
+  #ammo small{font-size:13px;color:var(--muted)}
+  /* rob bar */
+  #robwrap{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);width:230px;height:12px;
+    background:#000a;border:1px solid var(--line);border-radius:8px;overflow:hidden;display:none;}
+  #robbar{height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--red))}
+  #prompt{position:absolute;left:50%;bottom:170px;transform:translateX(-50%);background:rgba(16,21,28,.82);
+    border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:14px;display:none;}
+  #prompt b{color:var(--acc)}
+  #msg{position:absolute;left:0;right:0;top:96px;text-align:center;color:var(--acc);
+    font-size:15px;text-shadow:0 2px 8px #000;min-height:20px;}
+  /* minimap */
+  #mm{position:absolute;right:12px;bottom:12px;width:150px;height:150px;background:rgba(10,13,18,.8);
+    border:1px solid var(--line);border-radius:10px;}
+  /* hit flash */
+  #hurt{position:fixed;inset:0;z-index:7;pointer-events:none;box-shadow:inset 0 0 120px 20px rgba(255,0,0,0);transition:box-shadow .15s;}
 
   /* screens */
-  .screen{position:fixed;inset:0;background:rgba(10,13,18,.92);display:flex;
-    align-items:center;justify-content:center;padding:20px;z-index:20;
-    backdrop-filter:blur(6px);}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;
-    padding:26px;max-width:460px;width:100%;box-shadow:0 20px 60px #000a;}
-  .card h1{margin:0 0 4px;font-size:34px;letter-spacing:1px;}
+  .screen{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+    background:rgba(8,11,16,.9);backdrop-filter:blur(6px);padding:18px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;
+    max-width:520px;width:100%;box-shadow:0 24px 70px #000b;}
+  .card h1{margin:0 0 4px;font-size:40px;letter-spacing:2px}
   .card h1 span{color:var(--acc)}
-  .card .sub{color:var(--muted);margin:0 0 18px;font-size:14px;line-height:1.5}
-  .rules{font-size:13px;color:var(--muted);line-height:1.7;margin:0 0 20px;
-    background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:14px;}
-  .rules b{color:var(--txt)}
-  .key{display:inline-block;background:#222a35;border:1px solid var(--line);
-    border-radius:6px;padding:1px 7px;color:var(--txt);font-size:12px;}
-  button.btn{appearance:none;border:0;cursor:pointer;width:100%;padding:14px;
-    font-size:17px;font-weight:800;border-radius:12px;background:var(--acc);
-    color:#1a1200;letter-spacing:.5px;}
+  .card .sub{color:var(--muted);margin:0 0 16px;font-size:14px;line-height:1.5}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;font-size:13px;color:var(--muted);
+    background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:18px;line-height:1.7}
+  .grid b{color:var(--txt)}
+  .key{display:inline-block;background:#222a35;border:1px solid var(--line);border-radius:6px;
+    padding:1px 7px;color:#fff;font-size:12px;min-width:20px;text-align:center}
+  button.btn{appearance:none;border:0;cursor:pointer;width:100%;padding:15px;font-size:17px;font-weight:800;
+    border-radius:12px;background:var(--acc);color:#1a1200;letter-spacing:.5px}
   button.btn:active{transform:translateY(1px)}
-  button.btn.ghost{background:#222a35;color:var(--txt);border:1px solid var(--line);margin-top:10px;}
-  .stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line);font-size:15px;}
-  .stat:last-child{border:0}
-  .stat b{color:var(--acc)}
-  .shoprow{display:flex;justify-content:space-between;align-items:center;gap:10px;
-    background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;}
-  .shoprow .info{font-size:14px}
-  .shoprow .info small{display:block;color:var(--muted);font-size:12px}
-  .buy{appearance:none;border:0;cursor:pointer;padding:9px 14px;border-radius:9px;
-    background:var(--green);color:#042018;font-weight:800;white-space:nowrap;}
-  .buy:disabled{background:#2a313c;color:#6b7280;cursor:not-allowed}
-  .buy.max{background:#2a313c;color:var(--muted)}
+  .stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line);font-size:15px}
+  .stat:last-child{border:0} .stat b{color:var(--acc)}
+  #wasted{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;
+    background:rgba(40,0,0,.55);backdrop-filter:blur(2px)}
+  #wasted .w{font-size:64px;font-weight:900;letter-spacing:6px;color:#ff3b3b;text-shadow:0 4px 30px #000}
+  .loading{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:var(--muted)}
+  .spin{width:40px;height:40px;border:4px solid #2a313c;border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
 
-  /* touch controls */
-  #touch{position:fixed;inset:0;z-index:15;display:none;pointer-events:none;}
-  #stick{position:absolute;left:24px;bottom:24px;width:140px;height:140px;
-    border-radius:50%;background:rgba(255,255,255,.06);border:1px solid var(--line);
-    pointer-events:auto;}
-  #nub{position:absolute;left:45px;top:45px;width:50px;height:50px;border-radius:50%;
-    background:rgba(255,207,51,.6);}
-  #act{position:absolute;right:28px;bottom:48px;width:96px;height:96px;border-radius:50%;
-    background:rgba(255,77,77,.65);border:1px solid #fff3;pointer-events:auto;
-    color:#fff;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center;}
-  @media (hover:none) and (pointer:coarse){ #touch.on{display:block} }
-  .hide{display:none !important}
+  /* touch */
+  #touch{position:fixed;inset:0;z-index:9;display:none;}
+  #tstick{position:absolute;left:20px;bottom:20px;width:130px;height:130px;border-radius:50%;
+    background:rgba(255,255,255,.06);border:1px solid var(--line);pointer-events:auto}
+  #tnub{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,207,51,.55)}
+  #tfire{position:absolute;right:24px;bottom:40px;width:92px;height:92px;border-radius:50%;
+    background:rgba(255,77,77,.6);border:1px solid #fff3;pointer-events:auto;display:flex;align-items:center;justify-content:center;font-weight:900}
+  #tact{position:absolute;right:130px;bottom:60px;width:64px;height:64px;border-radius:50%;
+    background:rgba(57,217,138,.55);pointer-events:auto;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+  #tlook{position:absolute;right:0;top:0;bottom:170px;left:50%;pointer-events:auto}
+  .hide{display:none!important}
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="cv"></canvas></div>
+<div id="app"></div>
+<div id="cross"><span class="dot"></span></div>
+<div id="hurt"></div>
 
 <div id="hud">
-  <div class="hud-top">
-    <div class="pill">
-      <div class="muted">ZSÁKMÁNY (nem biztos)</div>
-      <div class="big" id="bag">$0</div>
-    </div>
-    <div class="pill" style="text-align:center">
-      <div class="muted">KÖRÖZÉS</div>
-      <div id="stars">★★★★★</div>
-    </div>
-    <div class="pill" style="text-align:right">
-      <div class="muted">BANKOLT &nbsp;·&nbsp; IDŐ</div>
-      <div class="big"><span id="banked">$0</span> · <span id="timer">2:00</span></div>
-    </div>
+  <div class="tl">
+    <div class="pill"><div class="muted">ÉLET</div><div id="hpwrap"><div id="hp"></div></div></div><br>
+    <div class="pill"><div class="muted">ZSÁKMÁNY (nem biztos)</div><div class="big" id="bag">$0</div></div>
   </div>
-  <div id="msg"></div>
+  <div class="tr">
+    <div class="pill"><div class="muted">KÖRÖZÉS</div><div id="stars">★★★★★</div></div><br>
+    <div class="pill"><div class="muted">BANKOLT</div><div class="big" id="banked">$0</div></div>
+  </div>
+  <div class="bl">
+    <div class="pill"><div class="muted" id="weap">PISZTOLY</div><div id="ammo">12<small> / 12</small></div></div>
+  </div>
+  <canvas id="mm" width="150" height="150"></canvas>
+  <div id="prompt"></div>
   <div id="robwrap"><div id="robbar"></div></div>
+  <div id="msg"></div>
 </div>
 
 <div id="touch">
-  <div id="stick"><div id="nub"></div></div>
-  <div id="act">RABOL</div>
+  <div id="tlook"></div>
+  <div id="tstick"><div id="tnub"></div></div>
+  <div id="tact">RABOL</div>
+  <div id="tfire">TŰZ</div>
 </div>
 
-<!-- START -->
-<div class="screen" id="startScreen">
+<div id="wasted"><div class="w">LEKAPCSOLTAK</div></div>
+
+<div class="loading" id="loading"><div class="spin"></div><div>Város betöltése…</div></div>
+
+<div class="screen hide" id="start">
   <div class="card">
     <h1>ROB <span>RUN</span></h1>
-    <p class="sub">Rablás &amp; menekülés. Pakold tele a zsákot, és érj a felvásárlóhoz, mielőtt a zsaruk elkapnak.</p>
-    <div class="rules">
-      <b>Mozgás:</b> <span class="key">W A S D</span> vagy nyilak (mobilon joystick)<br>
-      <b>Rablás:</b> állj a <span style="color:var(--acc)">$ célpontra</span> és tartsd a <span class="key">SPACE</span> / <span class="key">E</span> gombot<br>
-      <b>Bankolás:</b> vidd a zsákmányt a <span style="color:var(--green)">zöld REJTEKHELYRE</span> — csak ott válik biztossá a pénz<br>
-      <b>Figyelem:</b> ha egy <span style="color:var(--blue)">zsaru</span> elkap zsákmánnyal, mindent elveszítesz. Minél több a csillag, annál több a rendőr.
+    <p class="sub">Harmadik személyű bűnügyi akciójáték Looty Bay városában. Rabolj, lőj, menekülj a zsaruk elől, és vidd a zsákmányt a rejtekhelyre.</p>
+    <div class="grid">
+      <div><span class="key">W A S D</span> mozgás</div>
+      <div><span class="key">Egér</span> nézelődés / célzás</div>
+      <div><span class="key">Bal egér</span> tűz</div>
+      <div><span class="key">Shift</span> futás</div>
+      <div><span class="key">Space</span> ugrás</div>
+      <div><span class="key">R</span> újratöltés</div>
+      <div><span class="key">1 2 3</span> fegyverváltás</div>
+      <div><span class="key">E</span> rablás / vásárlás</div>
+      <div><span class="key">F</span> autóba be/ki</div>
+      <div><span class="key">ESC</span> egér elenged</div>
     </div>
-    <button class="btn" id="startBtn">INDÍTÁS</button>
+    <p class="sub" style="margin-top:-6px">A zsákmány csak a <b style="color:var(--green)">zöld rejtekhelyen</b> válik biztossá. Ha lekapcsolnak, a nem bankolt pénz odavész. Minél több a csillag, annál több és keményebb zsaru jön.</p>
+    <button class="btn" id="playBtn">JÁTÉK INDÍTÁSA</button>
   </div>
 </div>
 
-<!-- UPGRADE / ROUND END -->
-<div class="screen hide" id="shopScreen">
+<div class="screen hide" id="err">
   <div class="card">
-    <h1 id="shopTitle">Nap vége</h1>
-    <p class="sub" id="shopSub">Költsd el a bankolt pénzt fejlesztésekre, aztán tovább a következő körre.</p>
-    <div style="margin-bottom:14px">
-      <div class="stat"><span>Ebben a körben bankolva</span><b id="roundCash">$0</b></div>
-      <div class="stat"><span>Össz vagyon (költhető)</span><b id="totalCash">$0</b></div>
-    </div>
-    <div id="shopList"></div>
-    <button class="btn" id="nextBtn">KÖVETKEZŐ KÖR →</button>
+    <h1>Hiba</h1>
+    <p class="sub" id="errmsg">A 3D motor (Three.js) nem töltődött be. Ellenőrizd az internetkapcsolatot és frissíts.</p>
   </div>
 </div>
 
-<!-- GAME OVER -->
-<div class="screen hide" id="overScreen">
-  <div class="card">
-    <h1 id="overTitle">Elkaptak!</h1>
-    <p class="sub" id="overSub"></p>
-    <div style="margin-bottom:16px">
-      <div class="stat"><span>Elért kör</span><b id="ovRound">1</b></div>
-      <div class="stat"><span>Összes bankolt pénz</span><b id="ovCash">$0</b></div>
-      <div class="stat"><span>Legtöbb egyszerre vitt zsákmány</span><b id="ovBag">$0</b></div>
-    </div>
-    <button class="btn" id="againBtn">ÚJRA</button>
-  </div>
-</div>
-
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 "use strict";
-/* ===================== ROB RUN – egyszerűsített böngészős változat ===================== */
+window.addEventListener('error', e=>{ /* surface fatal errors */ });
 
-const cv = document.getElementById('cv');
-const ctx = cv.getContext('2d');
-
-// ---- világ méretek ----
-const TILE = 64;
-const COLS = 28, ROWS = 20;             // világ rácsmérete
-const W = COLS*TILE, H = ROWS*TILE;
-
-// ---- állapot ----
-let state = 'start';   // start | play | shop | over
-let keys = {};
-let last = 0;
-
-const game = {
-  round:1,
-  timeLeft:120,          // mp / kör
-  bag:0,                 // nem biztos zsákmány
-  bankedRound:0,         // ebben a körben bankolt
-  totalCash:0,           // összes vagyon (költhető upgrade-re)
-  maxBagEver:0,
-  wanted:0,              // 0..5 (lebeg)
-  heatTimer:0,
-};
-
-// ---- fejlesztések ----
-const up = {
-  speed:0,     // sebesség
-  bag:0,       // zsák kapacitás
-  rob:0,       // rablási sebesség
-  smoke:0,     // füstbomba töltet
-};
-const UPGRADES = [
-  {k:'speed', name:'Futócipő',   desc:'Gyorsabb mozgás',        max:5, cost:i=>120+i*140},
-  {k:'bag',   name:'Nagy hátizsák', desc:'+$600 zsákkapacitás', max:5, cost:i=>150+i*160},
-  {k:'rob',   name:'Feszítővas',  desc:'Gyorsabb rablás',       max:5, cost:i=>140+i*150},
-  {k:'smoke', name:'Füstbomba',   desc:'+1 töltet (E: zsarukat lerázod)', max:3, cost:i=>250+i*250},
-];
-function bagCap(){ return 800 + up.bag*600; }
-function playerSpeed(){ return 2.3 + up.speed*0.42; }
-function robSpeed(){ return 0.55 + up.rob*0.22; }   // progress/sec
-
-// ---- pálya: épületek (tömör téglalapok) és utak ----
-let buildings = [];   // {x,y,w,h}
-let targets = [];      // {x,y,r, type:'shop'|'bank', value, cooldown, progress, robbed}
-let hideout = null;    // {x,y,r}
-let smokes = [];       // aktív füst zónák
-
-function buildMap(){
-  buildings = []; targets = [];
-  // keret-falak
-  const wall = 24;
-  buildings.push({x:-wall,y:-wall,w:W+wall*2,h:wall});          // felső
-  buildings.push({x:-wall,y:H,w:W+wall*2,h:wall});             // alsó
-  buildings.push({x:-wall,y:0,w:wall,h:H});                     // bal
-  buildings.push({x:W,y:0,w:wall,h:H});                         // jobb
-
-  // városi háztömbök rács szerint, köztük utak
-  const blockW = 3, blockH = 3;     // tile-ban
-  const gap = 2;                     // út szélesség tile-ban
-  const spots = [];                  // lehetséges célpont-helyek
-  for(let by=1; by<ROWS-blockH; by+=blockH+gap){
-    for(let bx=1; bx<COLS-blockW; bx+=blockW+gap){
-      const x=bx*TILE, y=by*TILE, w=blockW*TILE, h=blockH*TILE;
-      buildings.push({x,y,w,h});
-      spots.push({x:x+w/2, y:y+h+gap*TILE/2*0.0 + h*0, cx:x+w/2, cy:y+h+6});
-      // célpont marker az épület alja elé (útra)
-      spots[spots.length-1] = {x:x+w/2, y:y+h+8};
-    }
+function boot(){
+  if(typeof THREE === 'undefined'){
+    document.getElementById('loading').classList.add('hide');
+    document.getElementById('err').classList.remove('hide');
+    return;
   }
-
-  // rejtekhely – bal alsó sarok útján
-  hideout = {x: TILE*1.2, y: H-TILE*1.3, r: 46};
-
-  // célpontok kiosztása: néhány bank, több bolt
-  shuffle(spots);
-  const nTargets = Math.min(spots.length, 7 + Math.floor(game.round/2));
-  for(let i=0;i<nTargets;i++){
-    const s = spots[i];
-    const isBank = (i % 4 === 0);
-    targets.push({
-      x:s.x, y:s.y, r:24,
-      type: isBank?'bank':'shop',
-      base: isBank? 900 : 320,
-      value: 0, progress:0, robbed:false, cooldown:0,
-    });
-    rollTargetValue(targets[targets.length-1]);
-  }
-}
-function rollTargetValue(t){
-  const scale = 1 + (game.round-1)*0.15;
-  const v = t.base * scale * (0.8 + Math.random()*0.6);
-  t.value = Math.round(v/10)*10;
+  runGame();
 }
 
-// ---- entitások ----
-let player = {x:0,y:0,r:16, vx:0,vy:0, dirx:0,diry:1, robbing:false, robTarget:null, smokeCd:0};
-let cops = [];   // {x,y,r,vx,vy, speed, chase}
+function runGame(){
+/* ============================================================= *
+ *  ROB RUN – egyszerűsített 3D TPS crime sandbox (Three.js)
+ * ============================================================= */
+const APP = document.getElementById('app');
+const el = id => document.getElementById(id);
 
-function spawnPlayer(){
-  player.x = hideout.x; player.y = hideout.y-TILE;
-  player.robbing=false; player.robTarget=null;
-}
+// ---------- renderer / scene / camera ----------
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+APP.appendChild(renderer.domElement);
 
-function spawnCopWave(){
-  // körözési szint szerint cél-darabszám
-  const want = Math.round(game.wanted);
-  const target = Math.min(8, want*2);
-  while(cops.length < target){
-    // spawn a pálya szélén, játékostól távol
-    let x,y, tries=0;
-    do{
-      const edge = Math.floor(Math.random()*4);
-      if(edge===0){x=Math.random()*W;y=30;}
-      else if(edge===1){x=Math.random()*W;y=H-30;}
-      else if(edge===2){x=30;y=Math.random()*H;}
-      else {x=W-30;y=Math.random()*H;}
-      tries++;
-    } while(dist(x,y,player.x,player.y)<300 && tries<20);
-    cops.push({x,y,r:15,vx:0,vy:0, speed: 1.9 + want*0.14 + game.round*0.05, stuck:0});
-  }
-  // ha csökkent a körözés, lassan tűnnek el (a frissítésben kezeljük)
-}
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fb8c8);
+scene.fog = new THREE.Fog(0x9fb8c8, 90, 320);
 
-// ---- segéd ----
-function dist(ax,ay,bx,by){const dx=ax-bx,dy=ay-by;return Math.hypot(dx,dy);}
-function shuffle(a){for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}}
-function clamp(v,a,b){return v<a?a:v>b?b:v;}
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.1, 1000);
+
+// lights
+const hemi = new THREE.HemisphereLight(0xcfe3f2, 0x4a4035, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d9, 1.15);
+sun.position.set(80,140,40);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-160; sun.shadow.camera.right=160;
+sun.shadow.camera.top=160; sun.shadow.camera.bottom=-160;
+sun.shadow.camera.near=10; sun.shadow.camera.far=400;
+sun.shadow.bias=-0.0003;
+scene.add(sun);
+scene.add(sun.target);
+
+// ---------- world constants ----------
+const WORLD = 220;              // félméret-ish (a város ~ -WORLD..WORLD/..)
+const GROUND = 0;               // talaj y
+const geoBox = new THREE.BoxGeometry(1,1,1);
+
+// ---------- helpers ----------
+const V = (x,y,z)=>new THREE.Vector3(x,y,z);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const rand=(a,b)=>a+Math.random()*(b-a);
 function money(n){return '$'+Math.round(n).toLocaleString('en-US');}
+function flash(t,sec=2.2){ el('msg').textContent=t; msgTimer=sec; }
 
-// ---- ütközés: kör vs téglalap, kitolás ----
-function collideBuildings(e){
-  for(const b of buildings){
-    const nx = clamp(e.x, b.x, b.x+b.w);
-    const ny = clamp(e.y, b.y, b.y+b.h);
-    const dx = e.x-nx, dy=e.y-ny;
-    const d2 = dx*dx+dy*dy;
-    if(d2 < e.r*e.r){
-      const d = Math.sqrt(d2)||0.001;
-      const push = e.r - d;
-      if(d2===0){ // középen → told lefelé
-        e.y += e.r;
-      } else {
-        e.x += (dx/d)*push;
-        e.y += (dy/d)*push;
-      }
+// ---------- collision data ----------
+let colliders = [];   // {minx,maxx,minz,maxz}  (épület-lábnyomok felülnézetből)
+let buildingMeshes = [];
+let targets = [];     // rabolható helyek
+let safehouse = null; // {x,z,r, mesh}
+let car = null;       // jármű
+
+// ---------- build city ----------
+function buildCity(){
+  // talaj (homok + aszfalt)
+  const sand = new THREE.Mesh(
+    new THREE.PlaneGeometry(1200,1200),
+    new THREE.MeshStandardMaterial({color:0xcdbb86, roughness:1}));
+  sand.rotation.x=-Math.PI/2; sand.position.y=GROUND-0.02; sand.receiveShadow=true;
+  scene.add(sand);
+
+  // városi aszfalt-blokk
+  const asphalt = new THREE.Mesh(
+    new THREE.PlaneGeometry(340,340),
+    new THREE.MeshStandardMaterial({color:0x3b4049, roughness:1}));
+  asphalt.rotation.x=-Math.PI/2; asphalt.position.y=GROUND; asphalt.receiveShadow=true;
+  scene.add(asphalt);
+
+  // tenger az egyik szélen
+  const sea = new THREE.Mesh(
+    new THREE.PlaneGeometry(1200,500),
+    new THREE.MeshStandardMaterial({color:0x2f6f8f, roughness:.3, metalness:.1}));
+  sea.rotation.x=-Math.PI/2; sea.position.set(0,GROUND-0.01,-320); sea.receiveShadow=true;
+  scene.add(sea);
+
+  // út-csíkok (sárga)
+  const laneMat=new THREE.MeshStandardMaterial({color:0xd9c24a,roughness:1});
+  for(let z=-150;z<=150;z+=20){
+    const l=new THREE.Mesh(new THREE.BoxGeometry(300,0.05,0.6),laneMat);
+    l.position.set(0,GROUND+0.03,z); scene.add(l);
+  }
+  for(let x=-150;x<=150;x+=20){
+    const l=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.05,300),laneMat);
+    l.position.set(x,GROUND+0.03,0); scene.add(l);
+  }
+
+  // épületek rács szerint, utcákkal
+  const palette=[0x6b7280,0x8a9099,0x7a6f63,0x5f6b7a,0x94836f,0x707a84];
+  const step=28;        // blokk középpontok távolsága
+  const half=120;
+  const spots=[];
+  for(let gx=-half; gx<=half; gx+=step){
+    for(let gz=-half; gz<=half; gz+=step){
+      // hagyjunk ki egy középső teret és a rejtekhely helyét
+      const w=rand(10,16), d=rand(10,16), h=rand(8,40);
+      const x=gx+rand(-2,2), z=gz+rand(-2,2);
+      // ne tegyünk épületet túl közel az origóhoz (spawn) és a safehouse sarokhoz
+      if(Math.hypot(x,z)<14) { spots.push({x,z}); continue; }
+      if(Math.hypot(x-100,z-100)<22) continue;
+      addBuilding(x,z,w,d,h,palette[(Math.random()*palette.length)|0]);
+      spots.push({x,z,w,d,h});
     }
+  }
+
+  // rejtekhely a sarokban
+  safehouse = {x:100,z:100,r:9};
+  const shMat=new THREE.MeshStandardMaterial({color:0x173a2c, emissive:0x0d3a24, emissiveIntensity:.6, roughness:.8});
+  const sh=new THREE.Mesh(new THREE.BoxGeometry(14,8,14),shMat);
+  sh.position.set(100,4,100); sh.castShadow=sh.receiveShadow=true; scene.add(sh);
+  colliders.push({minx:93,maxx:107,minz:93,maxz:107, solid:false}); // rejtekhely ne blokkoljon
+  // zöld fény-oszlop
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(7,7,40,24,1,true),
+    new THREE.MeshBasicMaterial({color:0x39d98a, transparent:true, opacity:.12, side:THREE.DoubleSide}));
+  beam.position.set(100,20,100); scene.add(beam);
+  safehouse.beam=beam;
+
+  // célpontok: válasszunk néhány épületet boltnak/banknak
+  const picks=[];
+  const cand = colliders.filter(c=>c.solid && Math.hypot((c.minx+c.maxx)/2-100,(c.minz+c.maxz)/2-100)>30);
+  shuffle(cand);
+  const n=Math.min(10,cand.length);
+  for(let i=0;i<n;i++){
+    const c=cand[i]; const cx=(c.minx+c.maxx)/2, cz=(c.minz+c.maxz)/2;
+    const isBank = i%4===0;
+    const t={x:cx, z:cz, type:isBank?'bank':'shop', base:isBank?1400:450, value:0, robbed:false, cooldown:0, progress:0,
+             minx:c.minx, maxx:c.maxx, minz:c.minz, maxz:c.maxz};
+    rollValue(t);
+    targets.push(t);
+    // jelölő oszlop + lebegő ikon
+    const col = isBank?0xffcf33:0xffe08a;
+    const marker=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.6,60,10,1,true),
+      new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.25, side:THREE.DoubleSide}));
+    marker.position.set(cx,30,cz); scene.add(marker);
+    const sign=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.4,0.4),
+      new THREE.MeshStandardMaterial({color:col, emissive:col, emissiveIntensity:.7}));
+    sign.position.set(cx,5.2,cz-( (c.maxz-c.minz)/2+0.3)); scene.add(sign);
+    t.marker=marker; t.sign=sign; t.sz=5.2;
+  }
+
+  // néhány parkoló "díszautó" + a vezethető autó
+  spawnParkedCars();
+  car = makeCar(86,100);
+  scene.add(car.group);
+}
+
+function addBuilding(x,z,w,d,h,color){
+  const m=new THREE.Mesh(geoBox, new THREE.MeshStandardMaterial({color, roughness:.9}));
+  m.scale.set(w,h,d); m.position.set(x,h/2,z);
+  m.castShadow=true; m.receiveShadow=true;
+  // ablaksor (emissive dekor) – olcsón: sötét csík textúra helyett néhány kis kocka
+  scene.add(m); buildingMeshes.push(m);
+  colliders.push({minx:x-w/2,maxx:x+w/2,minz:z-d/2,maxz:z+d/2, solid:true, mesh:m});
+  // tető-perem
+  const cap=new THREE.Mesh(geoBox,new THREE.MeshStandardMaterial({color:0x2d333c,roughness:1}));
+  cap.scale.set(w+0.6,1,d+0.6); cap.position.set(x,h,z); cap.castShadow=true; scene.add(cap);
+}
+
+function spawnParkedCars(){
+  const cols=[0xcc3333,0x3366cc,0x33aa55,0xdddddd,0x222222,0xddaa33];
+  for(let i=0;i<10;i++){
+    const x=rand(-130,130), z=rand(-130,160);
+    if(Math.hypot(x,z)<16) continue;
+    const g=makeCarMesh(cols[(Math.random()*cols.length)|0]);
+    g.position.set(x,0,z); g.rotation.y=rand(0,Math.PI*2); scene.add(g);
   }
 }
 
-/* ===================== INPUT ===================== */
+function rollValue(t){
+  const scale=1+(wave-1)*0.12;
+  t.value=Math.round(t.base*scale*rand(0.8,1.3)/10)*10;
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}}
+
+// ---------- low-poly ember ----------
+function makeHuman(colorBody, colorHead){
+  const g=new THREE.Group();
+  const bodyMat=new THREE.MeshStandardMaterial({color:colorBody, roughness:.8});
+  const skinMat=new THREE.MeshStandardMaterial({color:colorHead||0xe7b48b, roughness:.8});
+  const torso=new THREE.Mesh(geoBox,bodyMat); torso.scale.set(0.95,1.2,0.55); torso.position.y=1.35; torso.castShadow=true; g.add(torso);
+  const head=new THREE.Mesh(geoBox,skinMat); head.scale.set(0.55,0.55,0.55); head.position.y=2.25; head.castShadow=true; g.add(head);
+  const legMat=new THREE.MeshStandardMaterial({color:0x2a2f38,roughness:.9});
+  const lL=new THREE.Mesh(geoBox,legMat); lL.scale.set(0.4,1.0,0.45); lL.position.set(-0.26,0.55,0); lL.castShadow=true; g.add(lL);
+  const rL=new THREE.Mesh(geoBox,legMat); rL.scale.set(0.4,1.0,0.45); rL.position.set(0.26,0.55,0); rL.castShadow=true; g.add(rL);
+  const aL=new THREE.Mesh(geoBox,bodyMat); aL.scale.set(0.3,1.05,0.3); aL.position.set(-0.68,1.4,0); aL.castShadow=true; g.add(aL);
+  const aR=new THREE.Mesh(geoBox,bodyMat); aR.scale.set(0.3,1.05,0.3); aR.position.set(0.68,1.4,0.15); aR.castShadow=true; g.add(aR);
+  // fegyver a jobb kézben
+  const gun=new THREE.Mesh(geoBox,new THREE.MeshStandardMaterial({color:0x15181d,roughness:.5,metalness:.4}));
+  gun.scale.set(0.16,0.16,0.8); gun.position.set(0.68,1.4,0.6); g.add(gun);
+  g.userData={legs:[lL,rL], armR:aR, gun, torso};
+  return g;
+}
+
+// ---------- autó ----------
+function makeCarMesh(color){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(geoBox,new THREE.MeshStandardMaterial({color,roughness:.5,metalness:.2}));
+  body.scale.set(2.2,0.9,4.4); body.position.y=0.8; body.castShadow=true; g.add(body);
+  const cab=new THREE.Mesh(geoBox,new THREE.MeshStandardMaterial({color:0x101418,roughness:.3}));
+  cab.scale.set(1.9,0.8,2.2); cab.position.set(0,1.5,-0.2); g.add(cab);
+  const wMat=new THREE.MeshStandardMaterial({color:0x0b0d10,roughness:.9});
+  [[-1.1,-1.5],[1.1,-1.5],[-1.1,1.5],[1.1,1.5]].forEach(([x,z])=>{
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.4,14),wMat);
+    w.rotation.z=Math.PI/2; w.position.set(x,0.55,z); g.add(w);
+  });
+  return g;
+}
+function makeCar(x,z){
+  const group=makeCarMesh(0x111318);
+  group.position.set(x,0,z);
+  const glow=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,30,8,1,true),
+    new THREE.MeshBasicMaterial({color:0x4d8dff,transparent:true,opacity:.25,side:THREE.DoubleSide}));
+  glow.position.set(0,15,0); group.add(glow);
+  return {group, speed:0, heading:0, glow};
+}
+
+// ---------- player ----------
+const player = {
+  pos:V(0,0,8), vel:V(0,0,0), yaw:Math.PI, pitch:-0.12,
+  hp:100, onGround:true, inCar:false,
+  r:0.6,
+  mesh:null,
+  walkPhase:0,
+};
+function initPlayer(){
+  player.mesh = makeHuman(0x2e333b, 0xe7b48b);
+  scene.add(player.mesh);
+}
+
+// ---------- weapons ----------
+const WEAPONS = [
+  {name:'PISZTOLY', mag:12, dmg:26, rate:0.28, auto:false, spread:0.012, pellets:1, reload:1.0, range:120, cost:0},
+  {name:'GÉPPISZTOLY', mag:30, dmg:17, rate:0.085, auto:true, spread:0.03, pellets:1, reload:1.6, range:140, cost:2500},
+  {name:'SÖRÉTES', mag:6, dmg:14, rate:0.75, auto:false, spread:0.09, pellets:8, reload:2.0, range:55, cost:4500},
+];
+let unlocked=[true,false,false];
+let curWeap=0;
+let ammo=[12,30,6];
+let reloading=0, fireCd=0;
+
+// ---------- game state ----------
+let game = {bag:0, banked:0, wanted:0, heat:0};
+let wave=1;
+let cops=[];
+let tracers=[];
+let impacts=[];
+let msgTimer=0;
+let state='menu';   // menu | play | wasted
+let respawnT=0;
+
+// ---------- input ----------
+const keys={};
+let mouseDown=false;
 addEventListener('keydown',e=>{
-  const k=e.key.toLowerCase();
-  keys[k]=true;
-  if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) e.preventDefault();
-  if(k==='e' && state==='play') tryUseSmoke();
+  const k=e.key.toLowerCase(); keys[k]=true;
+  if(state!=='play') return;
+  if(k==='r') startReload();
+  if(k==='1'){ switchWeap(0); }
+  if(k==='2'){ switchWeap(1); }
+  if(k==='3'){ switchWeap(2); }
+  if(k==='e') interact();
+  if(k==='f') toggleCar();
+  if(k===' ' && player.onGround && !player.inCar){ player.vel.y=8.2; player.onGround=false; }
+  if([' '].includes(k)) e.preventDefault();
 });
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 
-// touch
-const touch={active:false,dx:0,dy:0,rob:false};
-const stick=document.getElementById('stick'), nub=document.getElementById('nub'), act=document.getElementById('act');
-function isTouch(){return window.matchMedia('(hover:none) and (pointer:coarse)').matches;}
-function setupTouch(){
-  if(!isTouch()) return;
-  document.getElementById('touch').classList.add('on');
-  let id=null, cx=0, cy=0;
-  const R=45;
-  stick.addEventListener('touchstart',e=>{const t=e.changedTouches[0];id=t.identifier;const r=stick.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;touch.active=true;e.preventDefault();},{passive:false});
-  stick.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier!==id)continue;let dx=t.clientX-cx,dy=t.clientY-cy;const d=Math.hypot(dx,dy)||1;const cl=Math.min(d,R);dx=dx/d*cl;dy=dy/d*cl;nub.style.left=(45+dx)+'px';nub.style.top=(45+dy)+'px';touch.dx=dx/R;touch.dy=dy/R;}e.preventDefault();},{passive:false});
-  const end=e=>{for(const t of e.changedTouches){if(t.identifier===id){id=null;touch.active=false;touch.dx=touch.dy=0;nub.style.left='45px';nub.style.top='45px';}}};
-  stick.addEventListener('touchend',end);stick.addEventListener('touchcancel',end);
-  act.addEventListener('touchstart',e=>{touch.rob=true;tryUseSmoke();e.preventDefault();},{passive:false});
-  act.addEventListener('touchend',e=>{touch.rob=false;e.preventDefault();},{passive:false});
+// pointer lock + mouse look
+const canvas=renderer.domElement;
+canvas.addEventListener('click',()=>{ if(state==='play' && !isTouch()) canvas.requestPointerLock(); });
+document.addEventListener('mousemove',e=>{
+  if(document.pointerLockElement===canvas){
+    player.yaw   -= e.movementX*0.0022;
+    player.pitch -= e.movementY*0.0020;
+    player.pitch = clamp(player.pitch,-0.9,0.5);
+  }
+});
+addEventListener('mousedown',e=>{ if(e.button===0 && state==='play') mouseDown=true; });
+addEventListener('mouseup',e=>{ if(e.button===0) mouseDown=false; });
+
+function switchWeap(i){
+  if(!unlocked[i]){ flash('🔒 Zárolva – vásárold meg a rejtekhelyen ('+money(WEAPONS[i].cost)+')',2); return; }
+  curWeap=i; reloading=0;
+  updateWeapHUD();
+}
+function startReload(){
+  if(reloading>0) return;
+  const w=WEAPONS[curWeap];
+  if(ammo[curWeap]>=w.mag) return;
+  reloading=w.reload;
+}
+function updateWeapHUD(){
+  el('weap').textContent=WEAPONS[curWeap].name;
+  el('ammo').innerHTML = ammo[curWeap]+'<small> / '+WEAPONS[curWeap].mag+'</small>';
 }
 
-/* ===================== GOMBOK / KÉPERNYŐK ===================== */
-const el=id=>document.getElementById(id);
-el('startBtn').onclick=()=>startGame();
-el('againBtn').onclick=()=>startGame();
-el('nextBtn').onclick=()=>{ el('shopScreen').classList.add('hide'); nextRound(); };
+// ---------- interaction ----------
+function rectDist(t,px,pz){
+  const dx=Math.max(t.minx-px,0,px-t.maxx);
+  const dz=Math.max(t.minz-pz,0,pz-t.maxz);
+  return Math.hypot(dx,dz);
+}
+function nearestTarget(){
+  let best=null,bd=1e9;
+  for(const t of targets){
+    if(t.robbed) continue;
+    const d=rectDist(t,player.pos.x,player.pos.z);
+    if(d<3.2 && d<bd){bd=d;best=t;}
+  }
+  return best;
+}
+function nearSafehouse(){ return Math.hypot(player.pos.x-safehouse.x,player.pos.z-safehouse.z)<safehouse.r; }
 
-function startGame(){
-  game.round=1; game.totalCash=0; game.maxBagEver=0;
-  up.speed=up.bag=up.rob=up.smoke=0;
-  player.smokeCd=0;
-  el('startScreen').classList.add('hide');
-  el('overScreen').classList.add('hide');
-  el('shopScreen').classList.add('hide');
-  beginRound();
+let robbingTarget=null, robProgress=0;
+function interact(){
+  // vásárlás a rejtekhelyen
+  if(nearSafehouse()){
+    for(let i=0;i<WEAPONS.length;i++){
+      if(!unlocked[i]){
+        if(game.banked>=WEAPONS[i].cost){
+          game.banked-=WEAPONS[i].cost; unlocked[i]=true; ammo[i]=WEAPONS[i].mag;
+          flash('🔫 '+WEAPONS[i].name+' feloldva! Nyomd a '+(i+1)+'-est.',2.4);
+          switchWeap(i);
+        } else {
+          flash('Nincs elég pénz: '+WEAPONS[i].name+' ára '+money(WEAPONS[i].cost),2);
+        }
+        return;
+      }
+    }
+    flash('Minden fegyver a tiéd. Rabolj tovább!',1.8);
+  }
 }
 
-function beginRound(){
-  game.timeLeft = 120;
-  game.bag=0; game.bankedRound=0; game.wanted=0; game.heatTimer=0;
-  cops=[]; smokes=[];
-  player.smoke = up.smoke;        // töltet körönként
-  buildMap();
-  spawnPlayer();
+// ---------- shooting ----------
+const ray=new THREE.Raycaster();
+function tryFire(dt){
+  fireCd-=dt;
+  if(reloading>0 || player.inCar) return;
+  const w=WEAPONS[curWeap];
+  const want = mouseDown && (w.auto || !firedThisClick);
+  if(!want || fireCd>0) return;
+  if(ammo[curWeap]<=0){ startReload(); return; }
+  fireCd=w.rate; firedThisClick=true;
+  ammo[curWeap]--; updateWeapHUD();
+
+  // kamera-irány
+  const dir=new THREE.Vector3(); camera.getWorldDirection(dir);
+  const origin=camera.position.clone();
+  // visszarúgás
+  player.pitch=clamp(player.pitch+rand(0.004,0.014),-0.9,0.5);
+
+  for(let p=0;p<w.pellets;p++){
+    const d=dir.clone();
+    d.x+=rand(-w.spread,w.spread); d.y+=rand(-w.spread,w.spread); d.z+=rand(-w.spread,w.spread);
+    d.normalize();
+    ray.set(origin,d); ray.far=w.range;
+    const hits=ray.intersectObjects([...cops.map(c=>c.mesh), ...buildingMeshes], true);
+    let end=origin.clone().add(d.clone().multiplyScalar(w.range));
+    if(hits.length){
+      const h=hits[0]; end=h.point.clone();
+      // cop találat?
+      let o=h.object, cop=null;
+      while(o){ if(o.userData && o.userData.cop){cop=o.userData.cop;break;} o=o.parent; }
+      if(cop){ damageCop(cop, w.dmg, d); }
+      else { addImpact(end); }
+    }
+    addTracer(muzzlePos(), end);
+  }
+  muzzleFlash();
+}
+let firedThisClick=false;
+addEventListener('mouseup',()=>{firedThisClick=false;});
+
+function muzzlePos(){
+  const dir=new THREE.Vector3(); camera.getWorldDirection(dir);
+  const right=new THREE.Vector3().crossVectors(dir,V(0,1,0)).normalize();
+  return player.pos.clone().add(V(0,1.4,0)).add(dir.clone().multiplyScalar(1.0)).add(right.multiplyScalar(0.5));
+}
+function addTracer(a,b){
+  const g=new THREE.BufferGeometry().setFromPoints([a,b]);
+  const line=new THREE.Line(g,new THREE.LineBasicMaterial({color:0xffe08a}));
+  scene.add(line); tracers.push({line, life:0.05});
+}
+let flashMesh=null, flashLight=null;
+function muzzleFlash(){
+  if(!flashMesh){
+    flashMesh=new THREE.Mesh(new THREE.SphereGeometry(0.22,6,6),
+      new THREE.MeshBasicMaterial({color:0xffdd88}));
+    scene.add(flashMesh);
+    flashLight=new THREE.PointLight(0xffcc66,0,8); scene.add(flashLight);
+  }
+  const p=muzzlePos(); flashMesh.position.copy(p); flashMesh.visible=true;
+  flashLight.position.copy(p); flashLight.intensity=2.2; flashTimer=0.05;
+}
+let flashTimer=0;
+function addImpact(p){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.12,5,5),
+    new THREE.MeshBasicMaterial({color:0xffffff}));
+  m.position.copy(p); scene.add(m); impacts.push({m,life:0.25});
+}
+
+// ---------- cops ----------
+function makeCop(){
+  const c={hp:60, fireCd:rand(0.5,1.5), dmg:7, speed:4.6, mesh:null, dead:false, deadT:0};
+  const m=makeHuman(0x25406e, 0xe7b48b);
+  // kék sapka
+  const cap=new THREE.Mesh(geoBox,new THREE.MeshStandardMaterial({color:0x1b2d52}));
+  cap.scale.set(0.6,0.2,0.6); cap.position.y=2.55; m.add(cap);
+  m.traverse(o=>{ o.userData.cop=c; });
+  c.mesh=m; return c;
+}
+function spawnCops(){
+  const target=Math.min(14, Math.round(game.wanted)*3);
+  while(cops.length<target){
+    let x,z,tries=0;
+    do{
+      const a=rand(0,Math.PI*2), R=rand(40,70);
+      x=player.pos.x+Math.cos(a)*R; z=player.pos.z+Math.sin(a)*R; tries++;
+    }while(insideBuilding(x,z)&&tries<20);
+    const c=makeCop();
+    c.dmg=5+game.wanted*1.2; c.speed=4.2+game.wanted*0.25; c.hp=55+game.wanted*12;
+    c.mesh.position.set(x,0,z); scene.add(c.mesh); cops.push(c);
+  }
+}
+function damageCop(cop,dmg,dir){
+  if(cop.dead) return;
+  cop.hp-=dmg;
+  // kis lökés
+  cop.mesh.position.x+=dir.x*0.2; cop.mesh.position.z+=dir.z*0.2;
+  if(cop.hp<=0){
+    cop.dead=true; cop.deadT=0;
+    cop.mesh.rotation.z=Math.PI/2; cop.mesh.position.y=0.4;
+    // pénz csepp
+    const drop=Math.round(rand(40,120));
+    game.bag+=drop;
+    flash('💀 Zsaru kiiktatva  +'+money(drop),1.4);
+    game.wanted=Math.min(5,game.wanted+0.15);
+  }
+}
+
+// ---------- geometry helpers ----------
+function insideBuilding(x,z){
+  for(const c of colliders){ if(!c.solid)continue; if(x>c.minx&&x<c.maxx&&z>c.minz&&z<c.maxz) return true; }
+  return false;
+}
+function resolveCollision(p,r){
+  for(const c of colliders){
+    if(!c.solid) continue;
+    const nx=clamp(p.x,c.minx,c.maxx), nz=clamp(p.z,c.minz,c.maxz);
+    const dx=p.x-nx, dz=p.z-nz, d2=dx*dx+dz*dz;
+    if(d2<r*r){
+      const d=Math.sqrt(d2)||0.0001;
+      if(d2===0){ p.x=c.maxx+r; }
+      else { p.x+=dx/d*(r-d); p.z+=dz/d*(r-d); }
+    }
+  }
+  p.x=clamp(p.x,-200,200); p.z=clamp(p.z,-200,200);
+}
+function hasLOS(ax,az,bx,bz){
+  // durva: lépkedünk a szakaszon, ha épületbe érünk → nincs rálátás
+  const steps=10, dx=(bx-ax)/steps, dz=(bz-az)/steps;
+  for(let i=1;i<steps;i++){ if(insideBuilding(ax+dx*i,az+dz*i)) return false; }
+  return true;
+}
+
+// ---------- damage to player ----------
+function hurt(amount){
+  if(state!=='play') return;
+  game.heat=0;
+  player.hp-=amount;
+  el('hurt').style.boxShadow='inset 0 0 120px 20px rgba(255,0,0,'+Math.min(.6,0.15+amount*0.02)+')';
+  clearTimeout(hurtT); hurtT=setTimeout(()=>el('hurt').style.boxShadow='inset 0 0 120px 20px rgba(255,0,0,0)',130);
+  if(player.hp<=0){ wasted(); }
+}
+let hurtT=0;
+let sinceHit=0;
+
+function wasted(){
+  state='wasted'; respawnT=2.2;
+  el('wasted').style.display='flex';
+  if(document.pointerLockElement===canvas) document.exitPointerLock();
+  // zsákmány elveszik
+  game.bag=0;
+}
+function respawn(){
   state='play';
-  flash('1. célpont: sárga $ — rabolj, majd vidd a zöld rejtekhelyre!',2.5);
+  el('wasted').style.display='none';
+  player.hp=100; player.pos.set(safehouse.x,0,safehouse.z-14); player.vel.set(0,0,0);
+  player.inCar=false; player.mesh.visible=true;
+  game.wanted=Math.max(0,game.wanted-2);
+  for(const c of cops){ scene.remove(c.mesh); } cops=[];
 }
 
-function endRoundSuccessOrTime(){
-  state='shop';
-  el('roundCash').textContent = money(game.bankedRound);
-  el('totalCash').textContent = money(game.totalCash);
-  el('shopTitle').textContent = game.round+'. kör vége';
-  renderShop();
-  el('shopScreen').classList.remove('hide');
-}
-function nextRound(){
-  game.round++;
-  beginRound();
-}
-
-function gameOver(reason){
-  state='over';
-  el('overTitle').textContent = reason==='bust' ? 'Elkaptak! 🚨' : 'Lejárt az idő ⏱';
-  el('overSub').textContent = reason==='bust'
-    ? 'A zsaruk lefüleltek a zsákmánnyal. A nem bankolt pénz mind odaveszett.'
-    : 'Kifutottál az időből ebben a körben.';
-  el('ovRound').textContent = game.round;
-  el('ovCash').textContent = money(game.totalCash);
-  el('ovBag').textContent = money(game.maxBagEver);
-  el('overScreen').classList.remove('hide');
-}
-
-function renderShop(){
-  const list=el('shopList'); list.innerHTML='';
-  for(const u of UPGRADES){
-    const lvl=up[u.k], maxed=lvl>=u.max, cost=u.cost(lvl);
-    const row=document.createElement('div'); row.className='shoprow';
-    row.innerHTML=`<div class="info"><b>${u.name}</b> <small>${u.desc} — szint ${lvl}/${u.max}</small></div>`;
-    const b=document.createElement('button'); b.className='buy';
-    if(maxed){b.textContent='MAX';b.classList.add('max');b.disabled=true;}
-    else { b.textContent=money(cost); b.disabled = game.totalCash<cost;
-      b.onclick=()=>{ if(game.totalCash>=cost){game.totalCash-=cost; up[u.k]++; el('totalCash').textContent=money(game.totalCash); renderShop(); } };
-    }
-    row.appendChild(b); list.appendChild(row);
-  }
-}
-
-let msgTimer=0;
-function flash(text,sec=2){ el('msg').textContent=text; msgTimer=sec; }
-
-/* ===================== FÜSTBOMBA ===================== */
-function tryUseSmoke(){
-  if(state!=='play') return;
-  if(player.smoke>0){
-    player.smoke--;
-    smokes.push({x:player.x,y:player.y,r:14,max:150,life:3.0});
-    flash('💨 Füstbomba! A közeli zsaruk elvesztettek.',1.4);
-    // a közeli zsarukat "megzavarjuk": eltoljuk és lassítjuk
-    for(const c of cops){ if(dist(c.x,c.y,player.x,player.y)<170){ c.stuck=1.6; } }
-  }
-}
-
-/* ===================== FŐ CIKLUS ===================== */
-function update(dt){
-  if(state!=='play') return;
-
-  // idő
-  game.timeLeft -= dt;
-  if(game.timeLeft<=0){ game.timeLeft=0; endRoundSuccessOrTime(); return; }
-
-  // input vektor
-  let ix=0, iy=0;
-  if(keys['w']||keys['arrowup']) iy-=1;
-  if(keys['s']||keys['arrowdown']) iy+=1;
-  if(keys['a']||keys['arrowleft']) ix-=1;
-  if(keys['d']||keys['arrowright']) ix+=1;
-  if(touch.active){ ix+=touch.dx; iy+=touch.dy; }
-  const mag=Math.hypot(ix,iy);
-  if(mag>1){ ix/=mag; iy/=mag; }
-
-  // rablás gomb?
-  const robHeld = keys[' ']||keys['e']||touch.rob;
-
-  // célpont a közelben?
-  let near=null, nd=1e9;
-  for(const t of targets){
-    if(t.robbed && t.cooldown<=0) continue;
-    const d=dist(player.x,player.y,t.x,t.y);
-    if(d<t.r+player.r+6 && d<nd){nd=d;near=t;}
-  }
-
-  // rablási logika
-  player.robbing=false;
-  if(robHeld && near && !near.robbed && mag<0.2){
-    player.robbing=true; player.robTarget=near;
-    near.progress += robSpeed()*dt;
-    // körözés lassan emelkedik rablás közben
-    game.wanted = Math.min(5, game.wanted + dt*0.25);
-    game.heatTimer=0;
-    if(near.progress>=1){
-      // zsákmány! korlátozva a kapacitással
-      const room = bagCap()-game.bag;
-      const gain = Math.min(near.value, Math.max(0,room));
-      game.bag += gain;
-      near.robbed=true; near.cooldown=14; near.progress=0;
-      game.wanted = Math.min(5, game.wanted + (near.type==='bank'?1.4:0.7));
-      flash((near.type==='bank'?'🏦 BANK kirabolva! ':'🏪 Bolt kirabolva! ')+money(gain)+' — menekülj!',2);
-      spawnCopWave();
-    }
+// ---------- car ----------
+function toggleCar(){
+  if(player.inCar){
+    player.inCar=false; player.mesh.visible=true;
+    player.pos.set(car.group.position.x+2.6, 0, car.group.position.z);
+    flash('Kiszálltál az autóból.',1.2);
   } else {
-    // nem rabol → mozog
-    player.x += ix*playerSpeed()*dt*60/ (1);
-    player.y += iy*playerSpeed()*dt*60/ (1);
-    if(mag>0.1){ player.dirx=ix; player.diry=iy; }
-    collideBuildings(player);
-  }
-
-  // célpontok cooldown + visszatöltődés
-  for(const t of targets){
-    if(t.cooldown>0){ t.cooldown-=dt; if(t.cooldown<=0){ t.robbed=false; rollTargetValue(t);} }
-  }
-
-  // bankolás a rejtekhelyen
-  if(dist(player.x,player.y,hideout.x,hideout.y) < hideout.r){
-    if(game.bag>0){
-      game.totalCash += game.bag;
-      game.bankedRound += game.bag;
-      flash('✅ Bankolva: '+money(game.bag)+' — biztonságban!',2);
-      game.bag=0;
+    const d=Math.hypot(player.pos.x-car.group.position.x, player.pos.z-car.group.position.z);
+    if(d<4){
+      player.inCar=true; player.mesh.visible=false;
+      car.heading=player.yaw;
+      flash('🚗 Autóban – W/S gáz-fék, A/D kormány, F kiszállás',2.2);
     }
-    // menedék csökkenti a körözést
-    game.wanted = Math.max(0, game.wanted - dt*1.1);
   }
-
-  // max zsák rögzítése
-  if(game.bag>game.maxBagEver) game.maxBagEver=game.bag;
-
-  // körözés lecsengése, ha nyugton van
-  game.heatTimer += dt;
-  if(game.heatTimer>4 && !player.robbing){
-    game.wanted = Math.max(0, game.wanted - dt*0.12);
-  }
-
-  // zsaruk száma a körözéshez igazodik
-  const wantCops = Math.min(8, Math.round(game.wanted)*2);
-  if(cops.length < wantCops) spawnCopWave();
-  while(cops.length > wantCops && cops.length>0){
-    // a legtávolabbit "visszavonjuk"
-    let fi=0,fd=-1; cops.forEach((c,i)=>{const d=dist(c.x,c.y,player.x,player.y);if(d>fd){fd=d;fi=i;}});
-    if(fd>420) cops.splice(fi,1); else break;
-  }
-
-  // zsaruk mozgása – egyszerű üldözés + egymás taszítása
-  for(const c of cops){
-    if(c.stuck>0){ c.stuck-=dt; continue; }
-    let dx=player.x-c.x, dy=player.y-c.y; const d=Math.hypot(dx,dy)||1;
-    dx/=d; dy/=d;
-    // kis szeparáció a többi zsarutól
-    let sx=0,sy=0;
-    for(const o of cops){ if(o===c) continue; const od=dist(c.x,c.y,o.x,o.y); if(od<34&&od>0){ sx+=(c.x-o.x)/od; sy+=(c.y-o.y)/od; } }
-    const sp=c.speed;
-    c.x += (dx*0.85 + sx*0.5)*sp*dt*60/1;
-    c.y += (dy*0.85 + sy*0.5)*sp*dt*60/1;
-    collideBuildings(c);
-    // elkapás
-    if(dist(c.x,c.y,player.x,player.y) < c.r+player.r-4){
-      if(game.bag>0){ gameOver('bust'); return; }
-      else {
-        // nincs zsákmány → csak ellöki és csökkenti a körözést
-        const ang=Math.atan2(player.y-c.y,player.x-c.x);
-        player.x+=Math.cos(ang)*40; player.y+=Math.sin(ang)*40;
-        collideBuildings(player);
-        game.wanted=Math.max(0,game.wanted-0.6);
-        c.stuck=0.8;
+}
+function updateCar(dt){
+  const accel = (keys['w']?1:0)-(keys['s']?1:0);
+  const steer = (keys['a']?1:0)-(keys['d']?1:0);
+  car.speed += accel*22*dt;
+  car.speed *= 0.985;
+  car.speed = clamp(car.speed,-18,34);
+  if(Math.abs(car.speed)>0.2) car.heading += steer*1.6*dt*(car.speed>0?1:-1)*Math.min(1,Math.abs(car.speed)/10);
+  const nx=car.group.position.x + Math.sin(car.heading)*car.speed*dt;
+  const nz=car.group.position.z + Math.cos(car.heading)*car.speed*dt;
+  const test={x:nx,z:nz};
+  resolveCollision(test,1.8);
+  // ha nagy korrekció (falnak ment) → lassít
+  if(Math.hypot(test.x-nx,test.z-nz)>0.2) car.speed*=0.3;
+  car.group.position.x=test.x; car.group.position.z=test.z;
+  car.group.rotation.y=car.heading;
+  // gázolás
+  if(Math.abs(car.speed)>10){
+    for(const c of cops){ if(c.dead)continue;
+      if(Math.hypot(c.mesh.position.x-test.x,c.mesh.position.z-test.z)<2.6){
+        damageCop(c,40,V(Math.sin(car.heading),0,Math.cos(car.heading)));
       }
     }
   }
-
-  // füstök élettartam
-  for(const s of smokes){ s.life-=dt; s.r = Math.min(s.max, s.r+200*dt); }
-  smokes = smokes.filter(s=>s.life>0);
-
-  if(msgTimer>0){ msgTimer-=dt; if(msgTimer<=0) el('msg').textContent=''; }
+  player.pos.set(test.x,0,test.z);
+  player.yaw=car.heading;
 }
 
-/* ===================== KAMERA + RAJZOLÁS ===================== */
-let cam={x:0,y:0};
-function draw(){
-  const vw=cv.width, vh=cv.height;
-  // kamera a játékosra
-  cam.x = clamp(player.x - vw/2, 0, Math.max(0,W-vw));
-  cam.y = clamp(player.y - vh/2, 0, Math.max(0,H-vh));
-  if(W<vw) cam.x=(W-vw)/2;
-  if(H<vh) cam.y=(H-vh)/2;
+// ---------- main update ----------
+function update(dt){
+  if(state==='wasted'){ respawnT-=dt; if(respawnT<=0) respawn(); return; }
+  if(state!=='play') return;
 
-  ctx.setTransform(1,0,0,1,0,0);
-  ctx.fillStyle='#0b0f14'; ctx.fillRect(0,0,vw,vh);
-  ctx.translate(-cam.x,-cam.y);
+  // ===== mozgás =====
+  if(player.inCar){
+    updateCar(dt);
+  } else {
+    const fwd=V(Math.sin(player.yaw),0,Math.cos(player.yaw));
+    const right=V(Math.cos(player.yaw),0,-Math.sin(player.yaw));
+    let ix=(keys['d']?1:0)-(keys['a']?1:0);
+    let iz=(keys['w']?1:0)-(keys['s']?1:0);
+    if(touch.active){ ix+=touch.dx; iz+=touch.dy; }
+    const move=new THREE.Vector3();
+    move.add(fwd.multiplyScalar(iz)).add(right.multiplyScalar(ix));
+    const sprint = keys['shift']?1.7:1;
+    if(move.lengthSq()>0){ move.normalize().multiplyScalar(6.2*sprint); player.walkPhase+=dt*10*sprint; }
+    player.pos.x+=move.x*dt; player.pos.z+=move.z*dt;
+    // gravitáció / ugrás
+    player.vel.y-=22*dt; player.pos.y+=player.vel.y*dt;
+    if(player.pos.y<=0){ player.pos.y=0; player.vel.y=0; player.onGround=true; }
+    resolveCollision(player.pos, player.r);
 
-  // út/aszfalt háttér
-  ctx.fillStyle='#161d26'; ctx.fillRect(0,0,W,H);
-  // úthálózat halvány csíkok
-  ctx.strokeStyle='#1f2a36'; ctx.lineWidth=2;
-  for(let x=0;x<=W;x+=TILE){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
-  for(let y=0;y<=H;y+=TILE){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
-
-  // épületek
-  for(const b of buildings){
-    if(b.w<0||b.h<0) continue;
-    ctx.fillStyle='#2b3440';
-    ctx.fillRect(b.x,b.y,b.w,b.h);
-    ctx.fillStyle='#232b35';
-    ctx.fillRect(b.x+4,b.y+4,b.w-8,b.h-8);
-    // ablakok
-    ctx.fillStyle='#3a4553';
-    for(let wy=b.y+14; wy<b.y+b.h-10; wy+=22)
-      for(let wx=b.x+14; wx<b.x+b.w-10; wx+=22)
-        ctx.fillRect(wx,wy,10,10);
+    // tűz
+    tryFire(dt);
   }
 
-  // rejtekhely
-  if(hideout){
-    const pulse = 0.5+0.5*Math.sin(performance.now()/300);
-    ctx.fillStyle='rgba(57,217,138,'+(0.15+0.12*pulse)+')';
-    ctx.beginPath(); ctx.arc(hideout.x,hideout.y,hideout.r,0,7); ctx.fill();
-    ctx.strokeStyle='#39d98a'; ctx.lineWidth=3; ctx.stroke();
-    ctx.fillStyle='#39d98a'; ctx.font='bold 13px system-ui'; ctx.textAlign='center';
-    ctx.fillText('REJTEKHELY', hideout.x, hideout.y-hideout.r-6);
-    ctx.font='22px system-ui'; ctx.fillText('🏠',hideout.x,hideout.y+8);
-  }
+  // reload
+  if(reloading>0){ reloading-=dt; if(reloading<=0){ ammo[curWeap]=WEAPONS[curWeap].mag; updateWeapHUD(); } }
 
-  // célpontok
-  for(const t of targets){
-    const avail = !t.robbed;
-    ctx.globalAlpha = avail?1:0.35;
-    ctx.fillStyle = t.type==='bank' ? '#ffcf33' : '#ffd98a';
-    ctx.beginPath(); ctx.arc(t.x,t.y,t.r,0,7); ctx.fill();
-    ctx.fillStyle='#1a1200'; ctx.font='bold 20px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText(t.type==='bank'?'🏦':'$', t.x, t.y+1);
-    if(avail){
-      ctx.fillStyle='#fff'; ctx.font='bold 11px system-ui';
-      ctx.fillText(money(t.value), t.x, t.y-t.r-8);
-    } else {
-      ctx.fillStyle='#8b949e'; ctx.font='bold 11px system-ui';
-      ctx.fillText(Math.ceil(t.cooldown)+'s', t.x, t.y+1+0);
+  // ===== rablás =====
+  const rwrap=el('robwrap'); const nt=nearestTarget();
+  let promptTxt='';
+  if(!player.inCar && nt && (keys['e']||touch.act)){
+    robbingTarget=nt;
+    robProgress+=dt*(0.5+ (nt.type==='bank'?0:0.1));
+    game.wanted=Math.min(5,game.wanted+dt*0.25); game.heat=0;
+    rwrap.style.display='block'; el('robbar').style.width=Math.min(100,robProgress*100)+'%';
+    if(robProgress>=1){
+      nt.robbed=true; nt.cooldown=16; robProgress=0; rwrap.style.display='none';
+      game.bag+=nt.value;
+      game.wanted=Math.min(5,game.wanted+(nt.type==='bank'?1.6:0.8));
+      flash((nt.type==='bank'?'🏦 BANK kirabolva! ':'🏪 Bolt kirabolva! ')+money(nt.value)+' — menekülj a rejtekhelyre!',2.4);
+      if(nt.marker) nt.marker.material.opacity=.05;
+      spawnCops();
     }
-    ctx.globalAlpha=1;
-  }
-  ctx.textBaseline='alphabetic';
-
-  // füst
-  for(const s of smokes){
-    ctx.fillStyle='rgba(200,210,220,'+(0.35*Math.min(1,s.life))+')';
-    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,7); ctx.fill();
+  } else {
+    robProgress=Math.max(0,robProgress-dt); if(robProgress<=0) rwrap.style.display='none';
+    else { rwrap.style.display='block'; el('robbar').style.width=(robProgress*100)+'%'; }
   }
 
-  // zsaruk
+  // promptok
+  if(!player.inCar && nt) promptTxt='<b>E</b> – Kirablás ('+money(nt.value)+')';
+  else if(nearSafehouse()){
+    const nextLocked=unlocked.findIndex(u=>!u);
+    if(nextLocked>=0) promptTxt='<b>E</b> – '+WEAPONS[nextLocked].name+' vásárlása ('+money(WEAPONS[nextLocked].cost)+')';
+  } else if(!player.inCar && Math.hypot(player.pos.x-car.group.position.x,player.pos.z-car.group.position.z)<4){
+    promptTxt='<b>F</b> – Beszállás az autóba';
+  }
+  const pr=el('prompt'); if(promptTxt){pr.style.display='block';pr.innerHTML=promptTxt;} else pr.style.display='none';
+
+  // célpontok visszatöltődése
+  for(const t of targets){ if(t.cooldown>0){ t.cooldown-=dt; if(t.cooldown<=0){ t.robbed=false; rollValue(t); if(t.marker)t.marker.material.opacity=.25; } } }
+
+  // ===== rejtekhely: bankolás =====
+  if(nearSafehouse()){
+    if(game.bag>0){ game.banked+=game.bag; flash('✅ Bankolva: '+money(game.bag),2); game.bag=0; }
+    game.wanted=Math.max(0,game.wanted-dt*1.2);
+    if(player.hp<100){ player.hp=Math.min(100,player.hp+dt*25); }
+  }
+
+  // ===== körözés lecsengés =====
+  game.heat+=dt; sinceHit+=dt;
+  if(game.heat>5 && !robbingTarget) game.wanted=Math.max(0,game.wanted-dt*0.1);
+  robbingTarget=null;
+  // életregen
+  if(sinceHit>5 && player.hp<100 && player.hp>0) player.hp=Math.min(100,player.hp+dt*8);
+
+  // cops szinkron a körözéssel
+  const wantN=Math.min(14,Math.round(game.wanted)*3);
+  if(cops.filter(c=>!c.dead).length<wantN) spawnCops();
+
+  // ===== cops AI =====
   for(const c of cops){
-    ctx.fillStyle='#4d8dff';
-    ctx.beginPath(); ctx.arc(c.x,c.y,c.r,0,7); ctx.fill();
-    ctx.fillStyle='#fff'; ctx.font='14px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillText('🚓',c.x,c.y+1);
-    // villogó
-    const t=performance.now();
-    ctx.fillStyle = (Math.floor(t/150)%2)?'#ff4d4d':'#4dffff';
-    ctx.fillRect(c.x-6,c.y-c.r-4,5,3); ctx.fillStyle=(Math.floor(t/150)%2)?'#4dffff':'#ff4d4d'; ctx.fillRect(c.x+1,c.y-c.r-4,5,3);
+    if(c.dead){ c.deadT+=dt; continue; }
+    const dx=player.pos.x-c.mesh.position.x, dz=player.pos.z-c.mesh.position.z;
+    const dist=Math.hypot(dx,dz)||1;
+    const los=hasLOS(c.mesh.position.x,c.mesh.position.z,player.pos.x,player.pos.z);
+    // mozgás a játékos felé, amíg nincs lőtávon belül vagy nincs rálátás
+    if(dist>14 || !los){
+      const sp=c.speed;
+      const np={x:c.mesh.position.x+dx/dist*sp*dt, z:c.mesh.position.z+dz/dist*sp*dt};
+      // kis szeparáció
+      for(const o of cops){ if(o===c||o.dead)continue; const od=Math.hypot(o.mesh.position.x-np.x,o.mesh.position.z-np.z); if(od<2&&od>0){ np.x+=(np.x-o.mesh.position.x)/od*0.4; np.z+=(np.z-o.mesh.position.z)/od*0.4; } }
+      resolveCollision(np,0.7);
+      c.mesh.position.x=np.x; c.mesh.position.z=np.z;
+    }
+    c.mesh.rotation.y=Math.atan2(dx,dz);
+    // lövés
+    c.fireCd-=dt;
+    if(c.fireCd<=0 && dist<34 && los){
+      c.fireCd=rand(0.7,1.6);
+      // tracer a zsarutól a játékoshoz
+      const from=c.mesh.position.clone().add(V(0,1.5,0));
+      const to=player.pos.clone().add(V(0,1.3,0));
+      addTracer(from,to);
+      // találati esély a távtól függ
+      const hitChance=clamp(0.75-dist*0.012,0.12,0.62);
+      if(Math.random()<hitChance){ hurt(c.dmg); sinceHit=0; }
+    }
+    // közelharc érintés
+    if(dist<1.4){ if(Math.random()<0.5){hurt(c.dmg*0.6*dt*10);} }
   }
-  ctx.textBaseline='alphabetic';
+  // halott zsaruk eltüntetése
+  cops=cops.filter(c=>{ if(c.dead&&c.deadT>4){ scene.remove(c.mesh); return false;} return true; });
 
-  // játékos
-  ctx.save();
-  ctx.translate(player.x,player.y);
-  // zsákmány-aura
-  if(game.bag>0){
-    ctx.fillStyle='rgba(255,207,51,'+(0.1+0.1*Math.sin(performance.now()/200))+')';
-    ctx.beginPath(); ctx.arc(0,0,player.r+10,0,7); ctx.fill();
-  }
-  ctx.fillStyle = player.robbing ? '#ffcf33' : '#e6edf3';
-  ctx.beginPath(); ctx.arc(0,0,player.r,0,7); ctx.fill();
-  ctx.fillStyle='#161b22'; ctx.font='16px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText('🏃',0,1);
-  ctx.restore();
-  ctx.textBaseline='alphabetic';
+  // ===== tracer / impact / flash élettartam =====
+  for(const t of tracers){ t.life-=dt; if(t.life<=0){ scene.remove(t.line); } }
+  tracers=tracers.filter(t=>t.life>0);
+  for(const im of impacts){ im.life-=dt; if(im.life<=0) scene.remove(im.m); }
+  impacts=impacts.filter(i=>i.life>0);
+  if(flashTimer>0){ flashTimer-=dt; if(flashTimer<=0){ if(flashMesh)flashMesh.visible=false; if(flashLight)flashLight.intensity=0; } }
 
-  // HUD canvas: minimap jobbra lent
-  drawMinimap(vw,vh);
+  // ===== játékos mesh + animáció =====
+  player.mesh.position.set(player.pos.x,player.pos.y,player.pos.z);
+  player.mesh.rotation.y=player.yaw;
+  const sw=Math.sin(player.walkPhase)*0.5;
+  const L=player.mesh.userData;
+  if(L){ L.legs[0].rotation.x=sw; L.legs[1].rotation.x=-sw; }
+
+  // beam forgás
+  if(safehouse.beam) safehouse.beam.rotation.y+=dt;
+
+  // msg timer
+  if(msgTimer>0){ msgTimer-=dt; if(msgTimer<=0) el('msg').textContent=''; }
+
+  updateHUD();
 }
 
-function drawMinimap(vw,vh){
-  const mw=150, mh=Math.round(mw*H/W), pad=12;
-  const ox=vw-mw-pad+cam.x, oy=vh-mh-pad+cam.y;
-  ctx.globalAlpha=0.85;
-  ctx.fillStyle='#0b0f14'; ctx.fillRect(ox,oy,mw,mh);
-  ctx.strokeStyle='#2a313c'; ctx.lineWidth=1; ctx.strokeRect(ox,oy,mw,mh);
-  const sx=mw/W, sy=mh/H;
-  ctx.fillStyle='#39d98a'; ctx.fillRect(ox+hideout.x*sx-2,oy+hideout.y*sy-2,4,4);
-  for(const t of targets){ if(t.robbed)continue; ctx.fillStyle=t.type==='bank'?'#ffcf33':'#ffd98a'; ctx.fillRect(ox+t.x*sx-1,oy+t.y*sy-1,3,3);}
-  for(const c of cops){ ctx.fillStyle='#4d8dff'; ctx.fillRect(ox+c.x*sx-1,oy+c.y*sy-1,3,3);}
-  ctx.fillStyle='#fff'; ctx.fillRect(ox+player.x*sx-2,oy+player.y*sy-2,4,4);
-  ctx.globalAlpha=1;
+// ---------- camera ----------
+function updateCamera(){
+  const headY = player.inCar?2.2:2.0;
+  const head = player.pos.clone().add(V(0,headY,0));
+  const dir=new THREE.Vector3(Math.sin(player.yaw)*Math.cos(player.pitch),
+                              Math.sin(player.pitch),
+                              Math.cos(player.yaw)*Math.cos(player.pitch));
+  const dist=player.inCar?9:5.2;
+  // over-the-shoulder oldaleltolás
+  const right=new THREE.Vector3(Math.cos(player.yaw),0,-Math.sin(player.yaw));
+  const desired=head.clone().sub(dir.clone().multiplyScalar(dist)).add(right.multiplyScalar(player.inCar?0:1.0));
+  // ne menjen falba: egyszerű talaj-clamp
+  if(desired.y<0.8) desired.y=0.8;
+  camera.position.lerp(desired, 0.35);
+  const look=head.clone().add(dir.clone().multiplyScalar(6)).add(right.multiplyScalar(player.inCar?0:0.6));
+  camera.lookAt(look);
+  // nap követi a játékost (árnyék-minőség)
+  sun.position.set(player.pos.x+80,140,player.pos.z+40);
+  sun.target.position.copy(player.pos);
 }
 
-/* ===================== HUD DOM FRISSÍTÉS ===================== */
-function syncHUD(){
-  el('bag').textContent = money(game.bag) + ' / ' + money(bagCap());
-  el('banked').textContent = money(game.totalCash);
+// ---------- HUD ----------
+function updateHUD(){
+  el('hp').style.width=Math.max(0,player.hp)+'%';
+  el('bag').textContent=money(game.bag);
+  el('banked').textContent=money(game.banked);
   const w=Math.round(game.wanted);
-  el('stars').innerHTML = '<b>'+'★'.repeat(w)+'</b>'+'★'.repeat(5-w);
-  const m=Math.floor(game.timeLeft/60), s=Math.floor(game.timeLeft%60);
-  el('timer').textContent = m+':'+String(s).padStart(2,'0');
-  // füstbomba jelzés az ACT gombon
-  if(isTouch()) act.textContent = player.robbing?'RABOL…': (player.smoke>0? '💨'+player.smoke+' RABOL' : 'RABOL');
+  el('stars').innerHTML='<b>'+'★'.repeat(w)+'</b>'+'★'.repeat(5-w);
+  drawMinimap();
+}
+const mm=el('mm'), mmx=mm.getContext('2d');
+function drawMinimap(){
+  const S=150, R=70, cx=S/2, cy=S/2;
+  mmx.clearRect(0,0,S,S);
+  mmx.fillStyle='#0d1117'; mmx.fillRect(0,0,S,S);
+  const scale=1.6;
+  const px=player.pos.x, pz=player.pos.z, yaw=player.yaw;
+  function toMap(x,z){
+    let rx=x-px, rz=z-pz;
+    // forgatás, hogy a játékos nézése felfelé legyen
+    const s=Math.sin(-yaw), c=Math.cos(-yaw);
+    const mx=rx*c - rz*s, mz=rx*s + rz*c;
+    return [cx+mx/scale, cy+mz/scale];
+  }
+  // épületek (halvány)
+  mmx.fillStyle='#2a313c';
+  for(const col of colliders){ if(!col.solid)continue;
+    const [x,y]=toMap((col.minx+col.maxx)/2,(col.minz+col.maxz)/2);
+    if(x>-4&&x<S+4&&y>-4&&y<S+4) mmx.fillRect(x-2,y-2,4,4);
+  }
+  // rejtekhely
+  let [hx,hy]=toMap(safehouse.x,safehouse.z);
+  mmx.fillStyle='#39d98a'; mmx.beginPath(); mmx.arc(clamp(hx,4,S-4),clamp(hy,4,S-4),4,0,7); mmx.fill();
+  // célpontok
+  for(const t of targets){ if(t.robbed)continue; const [x,y]=toMap(t.x,t.z); if(x>0&&x<S&&y>0&&y<S){ mmx.fillStyle=t.type==='bank'?'#ffcf33':'#ffe08a'; mmx.fillRect(x-2,y-2,4,4);} }
+  // zsaruk
+  for(const c of cops){ if(c.dead)continue; const [x,y]=toMap(c.mesh.position.x,c.mesh.position.z); if(x>0&&x<S&&y>0&&y<S){ mmx.fillStyle='#4d8dff'; mmx.fillRect(x-2,y-2,4,4);} }
+  // játékos (nyíl felfelé)
+  mmx.fillStyle='#fff'; mmx.beginPath(); mmx.moveTo(cx,cy-6); mmx.lineTo(cx-4,cy+5); mmx.lineTo(cx+4,cy+5); mmx.closePath(); mmx.fill();
+  // keret
+  mmx.strokeStyle='#2a313c'; mmx.strokeRect(0,0,S,S);
 }
 
-/* ===================== LOOP ===================== */
-function loop(ts){
-  const dt=Math.min(0.033,(ts-last)/1000)||0; last=ts;
-  update(dt);
-  if(state==='play'){ draw(); }
-  syncHUD();
+// ---------- touch ----------
+const touch={active:false,dx:0,dy:0,act:false};
+function isTouch(){return window.matchMedia('(hover:none) and (pointer:coarse)').matches;}
+function setupTouch(){
+  if(!isTouch()) return;
+  el('touch').style.display='block';
+  const stick=el('tstick'),nub=el('tnub'),fire=el('tfire'),act=el('tact'),look=el('tlook');
+  let sid=null,cx=0,cy=0;const RAD=42;
+  stick.addEventListener('touchstart',e=>{const t=e.changedTouches[0];sid=t.identifier;const r=stick.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;touch.active=true;e.preventDefault();},{passive:false});
+  stick.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier!==sid)continue;let dx=t.clientX-cx,dy=t.clientY-cy;const d=Math.hypot(dx,dy)||1,cl=Math.min(d,RAD);dx=dx/d*cl;dy=dy/d*cl;nub.style.left=(40+dx)+'px';nub.style.top=(40+dy)+'px';touch.dx=dx/RAD;touch.dy=-dy/RAD;}e.preventDefault();},{passive:false});
+  const end=e=>{for(const t of e.changedTouches){if(t.identifier===sid){sid=null;touch.active=false;touch.dx=touch.dy=0;nub.style.left='40px';nub.style.top='40px';}}};
+  stick.addEventListener('touchend',end);stick.addEventListener('touchcancel',end);
+  fire.addEventListener('touchstart',e=>{mouseDown=true;firedThisClick=false;e.preventDefault();},{passive:false});
+  fire.addEventListener('touchend',e=>{mouseDown=false;firedThisClick=false;e.preventDefault();},{passive:false});
+  act.addEventListener('touchstart',e=>{touch.act=true;interact();toggleCarMaybe();e.preventDefault();},{passive:false});
+  act.addEventListener('touchend',e=>{touch.act=false;e.preventDefault();},{passive:false});
+  // nézelődés jobb oldalon húzással
+  let lid=null,lx=0,ly=0;
+  look.addEventListener('touchstart',e=>{const t=e.changedTouches[0];lid=t.identifier;lx=t.clientX;ly=t.clientY;e.preventDefault();},{passive:false});
+  look.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier!==lid)continue;player.yaw-=(t.clientX-lx)*0.006;player.pitch=clamp(player.pitch-(t.clientY-ly)*0.005,-0.9,0.5);lx=t.clientX;ly=t.clientY;}e.preventDefault();},{passive:false});
+  look.addEventListener('touchend',e=>{for(const t of e.changedTouches){if(t.identifier===lid)lid=null;}});
+}
+function toggleCarMaybe(){ if(player.inCar||Math.hypot(player.pos.x-car.group.position.x,player.pos.z-car.group.position.z)<4) toggleCar(); }
+
+// ---------- loop ----------
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.04,(now-last)/1000)||0; last=now;
+  if(state==='play'||state==='wasted') update(dt);
+  updateCamera();
+  renderer.render(scene,camera);
   requestAnimationFrame(loop);
 }
 
-/* ===================== RESIZE ===================== */
-function resize(){
-  const maxW=Math.min(window.innerWidth, 1100);
-  const maxH=window.innerHeight;
-  cv.width=Math.floor(maxW); cv.height=Math.floor(maxH);
-}
-addEventListener('resize',resize);
+// ---------- resize ----------
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
 
-/* ===================== INDÍTÁS ===================== */
-resize();
+// ---------- start ----------
+function startGame(){
+  state='play';
+  el('start').classList.add('hide');
+  el('hud').style.display='block';
+  if(!isTouch()) el('cross').style.display='block';
+  updateWeapHUD();
+  if(!isTouch()) canvas.requestPointerLock();
+  flash('Keresd a sárga $ jelölőket a városban. Rabolj, majd vidd a zsákmányt a zöld rejtekhelyre!',4);
+}
+
+// build & show menu
+buildCity();
+initPlayer();
+player.pos.set(90,0,86);   // a rejtekhely közelében indul
+player.yaw=Math.PI*0.75;
+el('loading').classList.add('hide');
+el('start').classList.remove('hide');
 setupTouch();
-buildMap(); spawnPlayer();   // háttér, amíg a start képernyő van
+el('playBtn').addEventListener('click',startGame);
 requestAnimationFrame(loop);
+
+// expose a kézi teszthez
+window.__rr={
+  player, game, targets, WEAPONS, safehouse, car:()=>car,
+  get cops(){return cops;},
+  state:()=>state,
+  forceSpawn(n){ game.wanted=n; spawnCops(); return cops.length; },
+  shootNearestCop(){
+    const c=cops.find(x=>!x.dead); if(!c) return 'no live cop';
+    // célkereszt = kamera-forward: a kamerát egyenesen a zsarura nézetjük
+    camera.position.copy(player.pos).add(new THREE.Vector3(0,2,0));
+    camera.lookAt(c.mesh.position.clone().add(new THREE.Vector3(0,1.3,0)));
+    scene.updateMatrixWorld(true);
+    const before=c.hp; mouseDown=true; firedThisClick=false;
+    const bag0=game.bag; tryFire(1.0); mouseDown=false;
+    return {weapon:WEAPONS[curWeap].name, before, after:c.hp, dead:c.dead, bagGain:game.bag-bag0};
+  }
+};
+}
+
+if(document.readyState==='complete'||document.readyState==='interactive') boot();
+else window.addEventListener('DOMContentLoaded',boot);
 </script>
 </body>
 </html>
