@@ -22,6 +22,12 @@
   #cross:before{left:11px;top:2px;width:2px;height:20px;}
   #cross:after{top:11px;left:2px;height:2px;width:20px;}
   #cross .dot{position:absolute;left:10px;top:10px;width:4px;height:4px;background:var(--red);border-radius:50%;}
+  #hitmarker{position:fixed;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%) rotate(45deg);pointer-events:none;z-index:8;opacity:0;transition:opacity .05s;}
+  #hitmarker:before,#hitmarker:after{content:"";position:absolute;background:#ff5a5a;box-shadow:0 0 3px #000;}
+  #hitmarker:before{left:12px;top:0;width:2px;height:26px;}
+  #hitmarker:after{top:12px;left:0;height:2px;width:26px;}
+  #killfeed{position:fixed;left:50%;top:124px;transform:translateX(-50%);z-index:6;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;}
+  .kf{background:rgba(16,21,28,.82);border:1px solid var(--line);border-radius:8px;padding:4px 12px;font-size:13px;font-weight:700;color:#ffd4d4;transition:opacity .5s;}
 
   /* HUD */
   #hud{position:fixed;inset:0;pointer-events:none;z-index:6;font-weight:700;display:none;}
@@ -99,6 +105,8 @@
 <body>
 <div id="app"></div>
 <div id="cross"><span class="dot"></span></div>
+<div id="hitmarker"></div>
+<div id="killfeed"></div>
 <div id="hurt"></div>
 
 <div id="hud">
@@ -208,6 +216,123 @@ sun.shadow.bias=-0.0003;
 scene.add(sun);
 scene.add(sun.target);
 
+// ---------- ég + nap ----------
+(function makeSky(){
+  const c=document.createElement('canvas'); c.width=16; c.height=256;
+  const g=c.getContext('2d');
+  const grd=g.createLinearGradient(0,0,0,256);
+  grd.addColorStop(0,'#3f72a8'); grd.addColorStop(.45,'#8fb0c6'); grd.addColorStop(1,'#d7ddd9');
+  g.fillStyle=grd; g.fillRect(0,0,16,256);
+  const tex=new THREE.CanvasTexture(c); tex.magFilter=THREE.LinearFilter; tex.minFilter=THREE.LinearFilter;
+  scene.background=tex;
+})();
+const sunSprite=(function(){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d'); const gr=g.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,'rgba(255,250,220,1)'); gr.addColorStop(.3,'rgba(255,240,190,.9)');
+  gr.addColorStop(1,'rgba(255,240,190,0)'); g.fillStyle=gr; g.fillRect(0,0,128,128);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,fog:false}));
+  sp.scale.set(60,60,1); scene.add(sp); return sp;
+})();
+
+// ---------- textúrák (canvas) ----------
+function windowTexture(){
+  const c=document.createElement('canvas'); c.width=128; c.height=256;
+  const g=c.getContext('2d');
+  g.fillStyle='#ffffff'; g.fillRect(0,0,128,256);           // falak (a material color színezi)
+  for(let y=14;y<256-14;y+=28){
+    for(let x=12;x<128-12;x+=28){
+      const lit=Math.random();
+      g.fillStyle = lit>0.82 ? '#fff2b0' : (lit>0.4 ? '#39414d' : '#2c333d');
+      g.fillRect(x,y,18,16);
+    }
+  }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(2,3);
+  t.anisotropy=4; return t;
+}
+const WIN_TEX = windowTexture();
+function asphaltTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d'); g.fillStyle='#363b43'; g.fillRect(0,0,128,128);
+  for(let i=0;i<2600;i++){ const v=40+Math.random()*30|0; g.fillStyle='rgba('+v+','+v+','+(v+4)+',.5)';
+    g.fillRect(Math.random()*128,Math.random()*128,1.4,1.4); }
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(40,40); return t;
+}
+
+// ---------- hangmotor (WebAudio, minták nélkül) ----------
+const SFX=(function(){
+  let ctx=null,master=null,noise=null;
+  let siren={on:false,gain:null,oscA:null,oscB:null,lfo:null},engine={gain:null,osc:null};
+  function init(){
+    if(ctx) return;
+    try{ ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+    master=ctx.createGain(); master.gain.value=0.45; master.connect(ctx.destination);
+    // fehér zaj buffer
+    const n=ctx.sampleRate*1; noise=ctx.createBuffer(1,n,ctx.sampleRate);
+    const d=noise.getChannelData(0); for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
+  }
+  function resume(){ if(ctx&&ctx.state==='suspended') ctx.resume(); }
+  function env(node,g,a,dvol,vol){ const t=ctx.currentTime; node.gain.setValueAtTime(0.0001,t);
+    node.gain.exponentialRampToValueAtTime(vol,t+a); node.gain.exponentialRampToValueAtTime(0.0001,t+a+dvol); }
+  function burst(dur,freq,q,vol,type){ if(!ctx)return; const src=ctx.createBufferSource(); src.buffer=noise;
+    const f=ctx.createBiquadFilter(); f.type=type||'bandpass'; f.frequency.value=freq; f.Q.value=q;
+    const g=ctx.createGain(); src.connect(f); f.connect(g); g.connect(master);
+    env(g,0,0.002,dur,vol); src.start(); src.stop(ctx.currentTime+dur+0.05); }
+  function tone(freq,dur,vol,type,slideTo){ if(!ctx)return; const o=ctx.createOscillator(); o.type=type||'sine';
+    const g=ctx.createGain(); o.connect(g); g.connect(master); o.frequency.setValueAtTime(freq,ctx.currentTime);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,ctx.currentTime+dur);
+    env(g,0,0.004,dur,vol); o.start(); o.stop(ctx.currentTime+dur+0.05); }
+  function gun(type){ if(!ctx)return;
+    if(type===0){ burst(0.10,900,1.2,0.5,'lowpass'); tone(150,0.10,0.35,'square',60); }
+    else if(type===1){ burst(0.07,1400,1.4,0.38,'lowpass'); tone(190,0.07,0.25,'square',90); }
+    else { burst(0.22,500,0.7,0.6,'lowpass'); tone(90,0.22,0.5,'square',45); } }
+  function copGun(){ burst(0.08,1100,1.0,0.14,'lowpass'); }
+  function dry(){ tone(1200,0.03,0.12,'square'); }        // üres kattanás
+  function reload(){ tone(800,0.03,0.12,'square'); setTimeout(()=>tone(500,0.05,0.14,'square'),140); }
+  function hit(){ burst(0.04,2600,2,0.2,'bandpass'); }
+  function kill(){ tone(520,0.14,0.3,'square',180); }
+  function hurtS(){ tone(140,0.12,0.3,'sine',70); }
+  function bank(){ tone(600,0.1,0.25,'sine',900); setTimeout(()=>tone(900,0.14,0.25,'sine',1300),90); }
+  function buy(){ tone(700,0.06,0.2,'square',1000); setTimeout(()=>tone(1000,0.08,0.2,'square',1400),80); }
+  function setSiren(level){ if(!ctx)return;
+    if(level>=1 && !siren.on){ // indít
+      siren.on=true;
+      siren.gain=ctx.createGain(); siren.gain.gain.value=0; siren.gain.connect(master);
+      siren.oscA=ctx.createOscillator(); siren.oscA.type='sawtooth'; siren.oscA.frequency.value=660;
+      siren.lfo=ctx.createOscillator(); siren.lfo.type='sine'; siren.lfo.frequency.value=1.2;
+      const lg=ctx.createGain(); lg.gain.value=180; siren.lfo.connect(lg); lg.connect(siren.oscA.frequency);
+      const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=900; bp.Q.value=4;
+      siren.oscA.connect(bp); bp.connect(siren.gain);
+      siren.oscA.start(); siren.lfo.start();
+    }
+    if(siren.on){ const want=level>=1? Math.min(0.12, 0.03+level*0.02):0;
+      siren.gain.gain.setTargetAtTime(want, ctx.currentTime, 0.4); }
+  }
+  function setEngine(on,speed){ if(!ctx)return;
+    if(on && !engine.osc){ engine.osc=ctx.createOscillator(); engine.osc.type='sawtooth';
+      engine.gain=ctx.createGain(); engine.gain.gain.value=0; const f=ctx.createBiquadFilter();
+      f.type='lowpass'; f.frequency.value=600; engine.osc.connect(f); f.connect(engine.gain); engine.gain.connect(master); engine.osc.start(); }
+    if(engine.osc){ const v=on?0.08:0; engine.gain.gain.setTargetAtTime(v,ctx.currentTime,0.1);
+      engine.osc.frequency.setTargetAtTime(60+Math.min(1,speed/34)*120, ctx.currentTime,0.1); }
+  }
+  return {init,resume,gun,copGun,dry,reload,hit,kill,hurt:hurtS,bank,buy,setSiren,setEngine};
+})();
+
+// ---------- juice: kamerarázás, találatjelző, kill-feed ----------
+let shake=0;
+function addShake(a){ shake=Math.min(0.6, shake+a); }
+let hitmarkerT=0;
+function showHitmarker(){ el('hitmarker').style.opacity='1'; hitmarkerT=0.12; }
+function killFeed(txt){
+  const d=document.createElement('div'); d.className='kf'; d.textContent=txt;
+  el('killfeed').appendChild(d);
+  setTimeout(()=>{ d.style.opacity='0'; },2200);
+  setTimeout(()=>{ if(d.parentNode) d.parentNode.removeChild(d); },2800);
+}
+
+// ---------- járókelők + forgalom ----------
+let peds=[], traffic=[];
+
 // ---------- world constants ----------
 const WORLD = 220;              // félméret-ish (a város ~ -WORLD..WORLD/..)
 const GROUND = 0;               // talaj y
@@ -239,7 +364,7 @@ function buildCity(){
   // városi aszfalt-blokk
   const asphalt = new THREE.Mesh(
     new THREE.PlaneGeometry(340,340),
-    new THREE.MeshStandardMaterial({color:0x3b4049, roughness:1}));
+    new THREE.MeshStandardMaterial({color:0xffffff, roughness:1, map:asphaltTexture()}));
   asphalt.rotation.x=-Math.PI/2; asphalt.position.y=GROUND; asphalt.receiveShadow=true;
   scene.add(asphalt);
 
@@ -318,13 +443,85 @@ function buildCity(){
   spawnParkedCars();
   car = makeCar(86,100);
   scene.add(car.group);
+
+  // élet: járókelők + forgalom
+  spawnPeds(16);
+  spawnTraffic(9);
+}
+
+// ---------- járókelők ----------
+function spawnPeds(n){
+  const shirts=[0xcc5555,0x5577cc,0x55aa77,0xccaa44,0xaa66cc,0xdddddd,0x44aabb];
+  for(let i=0;i<n;i++){
+    let x,z,tr=0; do{ x=rand(-130,130); z=rand(-130,150); tr++; }while(insideBuilding(x,z)&&tr<30);
+    const mesh=makeHuman(shirts[(Math.random()*shirts.length)|0], 0xe7b48b);
+    // civil: tüntessük el a fegyvert
+    if(mesh.userData.gun) mesh.userData.gun.visible=false;
+    mesh.position.set(x,0,z); scene.add(mesh);
+    const pedObj={mesh, tx:rand(-130,130), tz:rand(-130,150), flee:0, dead:false, deadT:0, phase:rand(0,6)};
+    mesh.traverse(o=>{ o.userData.ped=pedObj; });
+    peds.push(pedObj);
+  }
+}
+function updatePeds(dt){
+  for(const p of peds){
+    if(p.dead){ p.deadT+=dt; continue; }
+    const px=p.mesh.position.x, pz=p.mesh.position.z;
+    let tx=p.tx, tz=p.tz, sp=1.7;
+    if(p.flee>0){ p.flee-=dt; // menekülés a játékostól
+      const dx=px-player.pos.x, dz=pz-player.pos.z, d=Math.hypot(dx,dz)||1;
+      tx=px+dx/d*20; tz=pz+dz/d*20; sp=5.2;
+    }
+    const dx=tx-px, dz=tz-pz, d=Math.hypot(dx,dz)||1;
+    if(d<2 && p.flee<=0){ p.tx=rand(-130,130); p.tz=rand(-130,150); }
+    const np={x:px+dx/d*sp*dt, z:pz+dz/d*sp*dt};
+    resolveCollision(np,0.5);
+    p.mesh.position.x=np.x; p.mesh.position.z=np.z;
+    p.mesh.rotation.y=Math.atan2(dx,dz);
+    p.phase+=dt*8; const sw=Math.sin(p.phase)*0.5;
+    if(p.mesh.userData){ p.mesh.userData.legs[0].rotation.x=sw; p.mesh.userData.legs[1].rotation.x=-sw; }
+  }
+  // halottak eltakarítása
+  peds=peds.filter(p=>{ if(p.dead&&p.deadT>6){ scene.remove(p.mesh); return false;} return true; });
+}
+function scarePeds(){ for(const p of peds){ if(!p.dead && Math.hypot(p.mesh.position.x-player.pos.x,p.mesh.position.z-player.pos.z)<40) p.flee=Math.max(p.flee,3.5); } }
+function killPed(p){
+  p.dead=true; p.deadT=0; p.mesh.rotation.z=Math.PI/2; p.mesh.position.y=0.4;
+  game.wanted=Math.min(5, game.wanted+1.2);   // civil bántása → nagy körözés
+  flash('⚠️ Civilt bántottál! +körözés',1.6); killFeed('☠ Civil áldozat');
+}
+
+// ---------- forgalom ----------
+function spawnTraffic(n){
+  const cols=[0xbb3333,0x3366bb,0x33aa55,0xdddddd,0x222222,0xddaa33,0x8844aa];
+  const lanes=[-78,-50,-22,6,34,62,90,-106];
+  for(let i=0;i<n;i++){
+    const g=makeCarMesh(cols[(Math.random()*cols.length)|0]);
+    const along = Math.random()<0.5;           // true: z mentén halad, x fix
+    const lane = lanes[(Math.random()*lanes.length)|0];
+    const dir = Math.random()<0.5?1:-1;
+    const start = rand(-140,140);
+    if(along){ g.position.set(lane,0,start); g.rotation.y=dir>0?0:Math.PI; }
+    else { g.position.set(start,0,lane); g.rotation.y=dir>0?Math.PI/2:-Math.PI/2; }
+    scene.add(g);
+    traffic.push({g, along, lane, dir, speed:rand(14,26)});
+  }
+}
+function updateTraffic(dt){
+  for(const t of traffic){
+    if(t.along){ t.g.position.z += t.dir*t.speed*dt; if(t.g.position.z>150) t.g.position.z=-150; if(t.g.position.z<-150) t.g.position.z=150; }
+    else { t.g.position.x += t.dir*t.speed*dt; if(t.g.position.x>150) t.g.position.x=-150; if(t.g.position.x<-150) t.g.position.x=150; }
+    // gázolás gyalogosan
+    if(!player.inCar && state==='play'){
+      if(Math.hypot(t.g.position.x-player.pos.x, t.g.position.z-player.pos.z)<2.4){ hurt(16*dt*10); }
+    }
+  }
 }
 
 function addBuilding(x,z,w,d,h,color){
-  const m=new THREE.Mesh(geoBox, new THREE.MeshStandardMaterial({color, roughness:.9}));
+  const m=new THREE.Mesh(geoBox, new THREE.MeshStandardMaterial({color, roughness:.9, map:WIN_TEX}));
   m.scale.set(w,h,d); m.position.set(x,h/2,z);
   m.castShadow=true; m.receiveShadow=true;
-  // ablaksor (emissive dekor) – olcsón: sötét csík textúra helyett néhány kis kocka
   scene.add(m); buildingMeshes.push(m);
   colliders.push({minx:x-w/2,maxx:x+w/2,minz:z-d/2,maxz:z+d/2, solid:true, mesh:m});
   // tető-perem
@@ -463,7 +660,7 @@ function startReload(){
   if(reloading>0) return;
   const w=WEAPONS[curWeap];
   if(ammo[curWeap]>=w.mag) return;
-  reloading=w.reload;
+  reloading=w.reload; SFX.reload();
 }
 function updateWeapHUD(){
   el('weap').textContent=WEAPONS[curWeap].name;
@@ -494,7 +691,7 @@ function interact(){
     for(let i=0;i<WEAPONS.length;i++){
       if(!unlocked[i]){
         if(game.banked>=WEAPONS[i].cost){
-          game.banked-=WEAPONS[i].cost; unlocked[i]=true; ammo[i]=WEAPONS[i].mag;
+          game.banked-=WEAPONS[i].cost; unlocked[i]=true; ammo[i]=WEAPONS[i].mag; SFX.buy();
           flash('🔫 '+WEAPONS[i].name+' feloldva! Nyomd a '+(i+1)+'-est.',2.4);
           switchWeap(i);
         } else {
@@ -515,9 +712,10 @@ function tryFire(dt){
   const w=WEAPONS[curWeap];
   const want = mouseDown && (w.auto || !firedThisClick);
   if(!want || fireCd>0) return;
-  if(ammo[curWeap]<=0){ startReload(); return; }
+  if(ammo[curWeap]<=0){ SFX.dry(); startReload(); return; }
   fireCd=w.rate; firedThisClick=true;
   ammo[curWeap]--; updateWeapHUD();
+  SFX.gun(curWeap); addShake(curWeap===2?0.32:0.16); scarePeds();
 
   // kamera-irány
   const dir=new THREE.Vector3(); camera.getWorldDirection(dir);
@@ -530,14 +728,15 @@ function tryFire(dt){
     d.x+=rand(-w.spread,w.spread); d.y+=rand(-w.spread,w.spread); d.z+=rand(-w.spread,w.spread);
     d.normalize();
     ray.set(origin,d); ray.far=w.range;
-    const hits=ray.intersectObjects([...cops.map(c=>c.mesh), ...buildingMeshes], true);
+    const hits=ray.intersectObjects([...cops.map(c=>c.mesh), ...peds.filter(pp=>!pp.dead).map(pp=>pp.mesh), ...buildingMeshes], true);
     let end=origin.clone().add(d.clone().multiplyScalar(w.range));
     if(hits.length){
       const h=hits[0]; end=h.point.clone();
-      // cop találat?
-      let o=h.object, cop=null;
-      while(o){ if(o.userData && o.userData.cop){cop=o.userData.cop;break;} o=o.parent; }
+      // cop / civil találat?
+      let o=h.object, cop=null, ped=null;
+      while(o){ if(o.userData){ if(o.userData.cop){cop=o.userData.cop;break;} if(o.userData.ped){ped=o.userData.ped;break;} } o=o.parent; }
       if(cop){ damageCop(cop, w.dmg, d); }
+      else if(ped){ if(!ped.dead){ killPed(ped); SFX.hit(); showHitmarker(); addImpact(end); } }
       else { addImpact(end); }
     }
     addTracer(muzzlePos(), end);
@@ -601,6 +800,7 @@ function spawnCops(){
 function damageCop(cop,dmg,dir){
   if(cop.dead) return;
   cop.hp-=dmg;
+  SFX.hit(); showHitmarker();
   // kis lökés
   cop.mesh.position.x+=dir.x*0.2; cop.mesh.position.z+=dir.z*0.2;
   if(cop.hp<=0){
@@ -610,6 +810,8 @@ function damageCop(cop,dmg,dir){
     const drop=Math.round(rand(40,120));
     game.bag+=drop;
     flash('💀 Zsaru kiiktatva  +'+money(drop),1.4);
+    killFeed('💀 Zsaru kiiktatva  +'+money(drop));
+    SFX.kill();
     game.wanted=Math.min(5,game.wanted+0.15);
   }
 }
@@ -643,6 +845,7 @@ function hasLOS(ax,az,bx,bz){
 function hurt(amount){
   if(state!=='play') return;
   game.heat=0;
+  if(amount>1){ SFX.hurt(); addShake(0.1); }
   player.hp-=amount;
   el('hurt').style.boxShadow='inset 0 0 120px 20px rgba(255,0,0,'+Math.min(.6,0.15+amount*0.02)+')';
   clearTimeout(hurtT); hurtT=setTimeout(()=>el('hurt').style.boxShadow='inset 0 0 120px 20px rgba(255,0,0,0)',130);
@@ -776,7 +979,7 @@ function update(dt){
 
   // ===== rejtekhely: bankolás =====
   if(nearSafehouse()){
-    if(game.bag>0){ game.banked+=game.bag; flash('✅ Bankolva: '+money(game.bag),2); game.bag=0; }
+    if(game.bag>0){ game.banked+=game.bag; flash('✅ Bankolva: '+money(game.bag),2); SFX.bank(); game.bag=0; }
     game.wanted=Math.max(0,game.wanted-dt*1.2);
     if(player.hp<100){ player.hp=Math.min(100,player.hp+dt*25); }
   }
@@ -815,7 +1018,7 @@ function update(dt){
       // tracer a zsarutól a játékoshoz
       const from=c.mesh.position.clone().add(V(0,1.5,0));
       const to=player.pos.clone().add(V(0,1.3,0));
-      addTracer(from,to);
+      addTracer(from,to); if(Math.random()<0.5 && dist<40) SFX.copGun();
       // találati esély a távtól függ
       const hitChance=clamp(0.75-dist*0.012,0.12,0.62);
       if(Math.random()<hitChance){ hurt(c.dmg); sinceHit=0; }
@@ -843,6 +1046,14 @@ function update(dt){
   // beam forgás
   if(safehouse.beam) safehouse.beam.rotation.y+=dt;
 
+  // élet + juice
+  updatePeds(dt);
+  updateTraffic(dt);
+  SFX.setSiren(game.wanted);
+  SFX.setEngine(player.inCar, player.inCar?Math.abs(car.speed):0);
+  shake=Math.max(0, shake-dt*2.5);
+  if(hitmarkerT>0){ hitmarkerT-=dt; if(hitmarkerT<=0) el('hitmarker').style.opacity='0'; }
+
   // msg timer
   if(msgTimer>0){ msgTimer-=dt; if(msgTimer<=0) el('msg').textContent=''; }
 
@@ -863,11 +1074,14 @@ function updateCamera(){
   // ne menjen falba: egyszerű talaj-clamp
   if(desired.y<0.8) desired.y=0.8;
   camera.position.lerp(desired, 0.35);
+  // kamerarázás
+  if(shake>0){ camera.position.x+=rand(-shake,shake); camera.position.y+=rand(-shake,shake)*0.6; camera.position.z+=rand(-shake,shake); }
   const look=head.clone().add(dir.clone().multiplyScalar(6)).add(right.multiplyScalar(player.inCar?0:0.6));
   camera.lookAt(look);
   // nap követi a játékost (árnyék-minőség)
   sun.position.set(player.pos.x+80,140,player.pos.z+40);
   sun.target.position.copy(player.pos);
+  if(sunSprite) sunSprite.position.set(player.pos.x+140,180,player.pos.z+70);
 }
 
 // ---------- HUD ----------
@@ -955,6 +1169,7 @@ addEventListener('resize',()=>{
 // ---------- start ----------
 function startGame(){
   state='play';
+  SFX.init(); SFX.resume();
   el('start').classList.add('hide');
   el('hud').style.display='block';
   if(!isTouch()) el('cross').style.display='block';
