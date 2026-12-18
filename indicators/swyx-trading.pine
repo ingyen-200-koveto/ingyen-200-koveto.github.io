@@ -1,0 +1,471 @@
+//@version=6
+// ============================================================================
+//                               SWYX TRADING
+//  Liquidity (1H / 4H / Daily) · Sweeps · Equal Highs/Lows · Sessions
+//  Session High/Low · SMT (live) · FVG · IFVG
+// ============================================================================
+indicator("Swyx Trading", "Swyx Trading", overlay = true,
+     max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
+
+// ───────────────────────────── GROUPS ───────────────────────────────────────
+G_S = "⚙  Style"
+G_L = "①  Liquidity  ·  1H / 4H / Daily"
+G_E = "②  Equal Highs / Lows"
+G_T = "③  Sessions"
+G_M = "④  SMT  ·  live"
+G_F = "⑤  FVG / IFVG"
+
+// ───────────────────────────── STYLE ────────────────────────────────────────
+cLiq      = input.color(color.white, "Liquidity / EQH-EQL color", group = G_S)
+cBull     = input.color(#26a69a, "Bullish", group = G_S, inline = "bb")
+cBear     = input.color(#ef5350, "Bearish", group = G_S, inline = "bb")
+szIn      = input.string("Tiny", "Text size", options = ["Tiny", "Small", "Normal"], group = G_S)
+showBrand = input.bool(true, "Watermark", group = G_S)
+tSize     = szIn == "Tiny" ? size.tiny : szIn == "Small" ? size.small : size.normal
+
+// ──────────────────────── LIQUIDITY LEVELS ──────────────────────────────────
+liqOn     = input.bool(true, "Enable HTF liquidity", group = G_L)
+use60     = input.bool(true, "1H", group = G_L, inline = "ltf")
+use240    = input.bool(true, "4H", group = G_L, inline = "ltf")
+useD      = input.bool(true, "1D", group = G_L, inline = "ltf")
+liqKeep   = input.int(3, "Levels kept per timeframe", minval = 1, maxval = 10, group = G_L)
+liqExt    = input.int(15, "Extend right (bars)", minval = 0, maxval = 300, group = G_L)
+liqWid    = input.int(1, "Line width", minval = 1, maxval = 4, group = G_L)
+liqLbl    = input.bool(true, "Labels", group = G_L, inline = "lo")
+keepSwept = input.bool(true, "Keep swept (dotted)", group = G_L, inline = "lo")
+sweepMode = input.string("Wick", "Sweep triggered by", options = ["Wick", "Close"], group = G_L)
+
+// ──────────────────────── EQUAL HIGHS / LOWS ────────────────────────────────
+eqOn   = input.bool(true, "Enable Equal H/L", group = G_E)
+eqPiv  = input.int(5, "Swing lookback", minval = 1, maxval = 50, group = G_E)
+eqTol  = input.float(0.08, "Tolerance (× ATR)", minval = 0.0, step = 0.01, group = G_E)
+eqKeep = input.int(4, "Zones kept", minval = 1, maxval = 20, group = G_E)
+eqBox  = input.bool(true, "Zone box", group = G_E, inline = "eo")
+eqLbl  = input.bool(true, "Labels", group = G_E, inline = "eo")
+
+// ───────────────────────────── SESSIONS ─────────────────────────────────────
+sesOn    = input.bool(true, "Enable sessions", group = G_T)
+tzIn     = input.string("America/New_York", "Timezone", group = G_T, options = ["America/New_York", "America/Chicago", "Europe/London", "Europe/Budapest", "Europe/Berlin", "Asia/Tokyo", "Asia/Shanghai", "UTC"])
+s1On = input.bool(true,  "", group = G_T, inline = "s1")
+s1Nm = input.string("Asia",      "", group = G_T, inline = "s1")
+s1Tm = input.session("2000-0000", "", group = G_T, inline = "s1")
+s1Cl = input.color(color.new(#9598a1, 88), "", group = G_T, inline = "s1")
+s2On = input.bool(true,  "", group = G_T, inline = "s2")
+s2Nm = input.string("London",    "", group = G_T, inline = "s2")
+s2Tm = input.session("0200-0500", "", group = G_T, inline = "s2")
+s2Cl = input.color(color.new(#2962ff, 88), "", group = G_T, inline = "s2")
+s3On = input.bool(true,  "", group = G_T, inline = "s3")
+s3Nm = input.string("NY AM",     "", group = G_T, inline = "s3")
+s3Tm = input.session("0930-1200", "", group = G_T, inline = "s3")
+s3Cl = input.color(color.new(#ff9800, 88), "", group = G_T, inline = "s3")
+s4On = input.bool(false, "", group = G_T, inline = "s4")
+s4Nm = input.string("NY PM",     "", group = G_T, inline = "s4")
+s4Tm = input.session("1330-1600", "", group = G_T, inline = "s4")
+s4Cl = input.color(color.new(#ab47bc, 88), "", group = G_T, inline = "s4")
+sesBoxOn = input.bool(true, "Range box", group = G_T, inline = "so")
+sesLblOn = input.bool(true, "Name",      group = G_T, inline = "so")
+sesHlOn  = input.bool(true, "Keep session High/Low as liquidity", group = G_T)
+sesKeep  = input.int(2, "Sessions kept on chart", minval = 1, maxval = 20, group = G_T)
+
+// ───────────────────────────────  SMT  ──────────────────────────────────────
+smtOn    = input.bool(true, "Enable SMT", group = G_M)
+smtSymIn = input.symbol("", "Comparison symbol (empty = auto)", group = G_M)
+smtPiv   = input.int(3, "Swing strength", minval = 1, maxval = 20, group = G_M)
+smtLive  = input.bool(true, "Live SMT (unconfirmed swing)", group = G_M)
+smtLbl   = input.bool(true, "Labels", group = G_M, inline = "mo")
+smtKeep  = input.int(6, "SMT kept", minval = 1, maxval = 30, group = G_M, inline = "mo")
+
+// ────────────────────────────  FVG / IFVG  ──────────────────────────────────
+fvgOn    = input.bool(true, "Enable FVG", group = G_F)
+fvgDisp  = input.bool(true, "Require displacement candle", group = G_F)
+fvgMin   = input.float(0.0, "Min. gap size (× ATR)", minval = 0.0, step = 0.05, group = G_F)
+fvgKeep  = input.int(12, "Max gaps on chart", minval = 1, maxval = 60, group = G_F)
+fvgExt   = input.int(20, "Extend right (bars)", minval = 0, maxval = 300, group = G_F)
+fvgShr   = input.bool(true, "Shrink on partial fill", group = G_F)
+ifvgOn   = input.bool(true, "Enable IFVG (inverted FVG)", group = G_F)
+fvgLbl   = input.bool(false, "Labels", group = G_F)
+cFvgUp   = input.color(color.new(#26a69a, 85), "Bull FVG",  group = G_F, inline = "fc")
+cFvgDn   = input.color(color.new(#ef5350, 85), "Bear FVG",  group = G_F, inline = "fc")
+cIfvgUp  = input.color(color.new(#26a69a, 70), "Bull IFVG", group = G_F, inline = "ic")
+cIfvgDn  = input.color(color.new(#ef5350, 70), "Bear IFVG", group = G_F, inline = "ic")
+
+// ════════════════════════════  ENGINE  ══════════════════════════════════════
+atr = ta.atr(14)
+
+// ---------- liquidity level object -----------------------------------------
+type Lvl
+    float  px
+    bool   isHigh
+    string tag
+    color  col
+    line   ln
+    label  lb
+    bool   swept
+
+var array<Lvl> LV = array.new<Lvl>()
+
+mkLvl(float px, bool isHigh, string tag, int x1, color col, int maxKeep, bool withLbl) =>
+    if not na(px)
+        // keep only the newest `maxKeep` levels carrying the same tag
+        if maxKeep > 0 and array.size(LV) > 0
+            cnt = 0
+            for i = array.size(LV) - 1 to 0
+                o = array.get(LV, i)
+                if o.tag == tag
+                    cnt += 1
+                    if cnt >= maxKeep
+                        line.delete(o.ln)
+                        label.delete(o.lb)
+                        array.remove(LV, i)
+        nl = line.new(x1, px, bar_index + liqExt, px, color = col, width = liqWid, style = line.style_solid)
+        label nb = na
+        if withLbl
+            nb := label.new(bar_index + liqExt, px, tag, color = color(na), textcolor = col,
+                 style = label.style_label_left, size = tSize)
+        array.push(LV, Lvl.new(px, isHigh, tag, col, nl, nb, false))
+
+okTf(string tf) =>
+    timeframe.in_seconds(timeframe.period) <= timeframe.in_seconds(tf)
+
+// ---------- HTF data (non repainting: previous closed HTF candle) ----------
+[h60,  l60]  = request.security(syminfo.tickerid, "60",  [high[1], low[1]], lookahead = barmerge.lookahead_on)
+[h240, l240] = request.security(syminfo.tickerid, "240", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+[hD,   lD]   = request.security(syminfo.tickerid, "D",   [high[1], low[1]], lookahead = barmerge.lookahead_on)
+
+new60  = ta.change(time("60"))  != 0
+new240 = ta.change(time("240")) != 0
+newD   = ta.change(time("D"))   != 0
+
+if liqOn and use60 and new60 and okTf("60")
+    mkLvl(h60, true,  "1H High", bar_index, cLiq, liqKeep, liqLbl)
+    mkLvl(l60, false, "1H Low",  bar_index, cLiq, liqKeep, liqLbl)
+
+if liqOn and use240 and new240 and okTf("240")
+    mkLvl(h240, true,  "4H High", bar_index, cLiq, liqKeep, liqLbl)
+    mkLvl(l240, false, "4H Low",  bar_index, cLiq, liqKeep, liqLbl)
+
+if liqOn and useD and newD and okTf("D")
+    mkLvl(hD, true,  "Daily High", bar_index, cLiq, liqKeep, liqLbl)
+    mkLvl(lD, false, "Daily Low",  bar_index, cLiq, liqKeep, liqLbl)
+
+// ---------- Equal highs / lows ---------------------------------------------
+var array<box> EQB = array.new<box>()
+ph = ta.pivothigh(high, eqPiv, eqPiv)
+pl = ta.pivotlow(low,  eqPiv, eqPiv)
+
+var float lastPH  = na
+var int   lastPHx = na
+var float lastPL  = na
+var int   lastPLx = na
+
+if not na(ph)
+    if eqOn and not na(lastPH) and math.abs(ph - lastPH) <= atr * eqTol
+        mkLvl(math.max(ph, lastPH), true, "EQH", lastPHx, cLiq, eqKeep, eqLbl)
+        if eqBox
+            nbx = box.new(lastPHx, math.max(ph, lastPH), bar_index - eqPiv, math.min(ph, lastPH),
+                 border_color = color.new(cLiq, 60), bgcolor = color.new(cLiq, 90))
+            array.push(EQB, nbx)
+            if array.size(EQB) > eqKeep * 2
+                box.delete(array.shift(EQB))
+    lastPH  := ph
+    lastPHx := bar_index - eqPiv
+
+if not na(pl)
+    if eqOn and not na(lastPL) and math.abs(pl - lastPL) <= atr * eqTol
+        mkLvl(math.min(pl, lastPL), false, "EQL", lastPLx, cLiq, eqKeep, eqLbl)
+        if eqBox
+            nbx2 = box.new(lastPLx, math.max(pl, lastPL), bar_index - eqPiv, math.min(pl, lastPL),
+                 border_color = color.new(cLiq, 60), bgcolor = color.new(cLiq, 90))
+            array.push(EQB, nbx2)
+            if array.size(EQB) > eqKeep * 2
+                box.delete(array.shift(EQB))
+    lastPL  := pl
+    lastPLx := bar_index - eqPiv
+
+// ---------- Sessions --------------------------------------------------------
+sesDraw(bool on, string nm, string tm, color cl) =>
+    var bool  prevIn = false
+    var box   bx     = na
+    var label lb     = na
+    var float hh     = na
+    var float ll     = na
+    var int   x1     = na
+    var array<box>   BH = array.new<box>()
+    var array<label> LH = array.new<label>()
+
+    inS   = on and sesOn and timeframe.isintraday and not na(time(timeframe.period, tm, tzIn))
+    start = inS and not prevIn
+    ended = not inS and prevIn
+
+    if start
+        hh := high
+        ll := low
+        x1 := bar_index
+        if sesBoxOn
+            bx := box.new(bar_index, high, bar_index, low, border_color = color.new(cl, 45), bgcolor = cl)
+            array.push(BH, bx)
+            if array.size(BH) > sesKeep
+                box.delete(array.shift(BH))
+        if sesLblOn
+            lb := label.new(bar_index, high, nm, color = color(na), textcolor = color.new(cl, 10),
+                 style = label.style_label_down, size = tSize)
+            array.push(LH, lb)
+            if array.size(LH) > sesKeep
+                label.delete(array.shift(LH))
+
+    if inS
+        hh := math.max(hh, high)
+        ll := math.min(ll, low)
+        if not na(bx)
+            box.set_right(bx, bar_index)
+            box.set_top(bx, hh)
+            box.set_bottom(bx, ll)
+        if not na(lb)
+            label.set_xy(lb, int(math.avg(x1, bar_index)), hh)
+
+    if ended and sesHlOn
+        mkLvl(hh, true,  nm + " H", x1, cLiq, sesKeep, liqLbl)
+        mkLvl(ll, false, nm + " L", x1, cLiq, sesKeep, liqLbl)
+
+    prevIn := inS
+
+sesDraw(s1On, s1Nm, s1Tm, s1Cl)
+sesDraw(s2On, s2Nm, s2Tm, s2Cl)
+sesDraw(s3On, s3Nm, s3Tm, s3Cl)
+sesDraw(s4On, s4Nm, s4Tm, s4Cl)
+
+// ---------- Liquidity update + sweep detection ------------------------------
+sweptHigh = false
+sweptLow  = false
+if array.size(LV) > 0
+    for i = array.size(LV) - 1 to 0
+        o = array.get(LV, i)
+        if not o.swept
+            hit = sweepMode == "Wick" ? (o.isHigh ? high > o.px : low < o.px)
+                 : (o.isHigh ? close > o.px : close < o.px)
+            if hit
+                o.swept := true
+                if o.isHigh
+                    sweptHigh := true
+                else
+                    sweptLow := true
+                if keepSwept
+                    line.set_style(o.ln, line.style_dotted)
+                    line.set_color(o.ln, color.new(o.col, 55))
+                    line.set_x2(o.ln, bar_index)
+                    if not na(o.lb)
+                        label.set_x(o.lb, bar_index)
+                        label.set_text(o.lb, o.tag + "  ×")
+                        label.set_textcolor(o.lb, color.new(o.col, 45))
+                else
+                    line.delete(o.ln)
+                    label.delete(o.lb)
+                    array.remove(LV, i)
+            else
+                line.set_x2(o.ln, bar_index + liqExt)
+                if not na(o.lb)
+                    label.set_x(o.lb, bar_index + liqExt)
+
+// ------------------------------- SMT ----------------------------------------
+tkr = syminfo.ticker
+autoSym = str.contains(tkr, "NQ") or str.contains(tkr, "NDX") or str.contains(tkr, "NAS") ? "CME_MINI:ES1!" :
+     str.contains(tkr, "ES") or str.contains(tkr, "SPX") or str.contains(tkr, "SPY") ? "CME_MINI:NQ1!" :
+     str.contains(tkr, "YM") or str.contains(tkr, "DJI") ? "CME_MINI:ES1!" :
+     str.contains(tkr, "EURUSD") ? "GBPUSD" :
+     str.contains(tkr, "GBPUSD") ? "EURUSD" :
+     str.contains(tkr, "BTC") ? "ETHUSD" :
+     str.contains(tkr, "ETH") ? "BTCUSD" :
+     str.contains(tkr, "XAU") ? "XAGUSD" : "CME_MINI:ES1!"
+cmpSym = smtSymIn == "" ? autoSym : smtSymIn
+
+[cHi, cLo] = request.security(cmpSym, timeframe.period, [high, low], ignore_invalid_symbol = true)
+
+// SMT uses its own swing strength
+sph = ta.pivothigh(high, smtPiv, smtPiv)
+spl = ta.pivotlow(low,  smtPiv, smtPiv)
+
+var array<line>  SML = array.new<line>()
+var array<label> SMB = array.new<label>()
+
+pushSmt(line l, label b) =>
+    array.push(SML, l)
+    array.push(SMB, b)
+    if array.size(SML) > smtKeep
+        line.delete(array.shift(SML))
+    if array.size(SMB) > smtKeep
+        label.delete(array.shift(SMB))
+
+var float refPH  = na
+var int   refPHx = na
+var float refCH  = na
+var float refPL  = na
+var int   refPLx = na
+var float refCL  = na
+
+smtHiSig = false
+smtLoSig = false
+
+if not na(sph)
+    cNow = cHi[smtPiv]
+    if smtOn and not na(refPH) and not na(refCH)
+        if (sph > refPH and cNow < refCH) or (sph < refPH and cNow > refCH)
+            smtHiSig := true
+            sl = line.new(refPHx, refPH, bar_index - smtPiv, sph, color = cBear, width = 2)
+            label sb = na
+            if smtLbl
+                sb := label.new(bar_index - smtPiv, sph, "SMT", color = color(na), textcolor = cBear,
+                     style = label.style_label_down, size = tSize)
+            pushSmt(sl, sb)
+    refPH  := sph
+    refPHx := bar_index - smtPiv
+    refCH  := cNow
+
+if not na(spl)
+    cNow2 = cLo[smtPiv]
+    if smtOn and not na(refPL) and not na(refCL)
+        if (spl < refPL and cNow2 > refCL) or (spl > refPL and cNow2 < refCL)
+            smtLoSig := true
+            sl2 = line.new(refPLx, refPL, bar_index - smtPiv, spl, color = cBull, width = 2)
+            label sb2 = na
+            if smtLbl
+                sb2 := label.new(bar_index - smtPiv, spl, "SMT", color = color(na), textcolor = cBull,
+                     style = label.style_label_up, size = tSize)
+            pushSmt(sl2, sb2)
+    refPL  := spl
+    refPLx := bar_index - smtPiv
+    refCL  := cNow2
+
+// ---- live (unconfirmed) SMT -------------------------------------------------
+var line  liveHiL = na
+var label liveHiB = na
+var line  liveLoL = na
+var label liveLoB = na
+
+if smtOn and smtLive and barstate.islast
+    line.delete(liveHiL)
+    label.delete(liveHiB)
+    line.delete(liveLoL)
+    label.delete(liveLoB)
+    if not na(refPH) and not na(refCH)
+        if (high > refPH and cHi < refCH) or (cHi > refCH and high < refPH)
+            liveHiL := line.new(refPHx, refPH, bar_index, high, color = cBear, width = 1, style = line.style_dashed)
+            if smtLbl
+                liveHiB := label.new(bar_index, high, "SMT live", color = color(na), textcolor = cBear,
+                     style = label.style_label_down, size = tSize)
+    if not na(refPL) and not na(refCL)
+        if (low < refPL and cLo > refCL) or (cLo < refCL and low > refPL)
+            liveLoL := line.new(refPLx, refPL, bar_index, low, color = cBull, width = 1, style = line.style_dashed)
+            if smtLbl
+                liveLoB := label.new(bar_index, low, "SMT live", color = color(na), textcolor = cBull,
+                     style = label.style_label_up, size = tSize)
+
+// ----------------------------- FVG / IFVG ------------------------------------
+type Fvg
+    float top
+    float bot
+    bool  bull
+    bool  inv
+    box   bx
+    label lb
+
+var array<Fvg> FG = array.new<Fvg>()
+
+dispUp = not fvgDisp or close[1] > open[1]
+dispDn = not fvgDisp or close[1] < open[1]
+gapUp  = low > high[2]
+gapDn  = high < low[2]
+bigUp  = fvgMin == 0.0 or (low - high[2]) >= atr * fvgMin
+bigDn  = fvgMin == 0.0 or (low[2] - high) >= atr * fvgMin
+
+newBull = fvgOn and gapUp and dispUp and bigUp
+newBear = fvgOn and gapDn and dispDn and bigDn
+
+if newBull
+    b = box.new(bar_index - 2, low, bar_index + fvgExt, high[2],
+         border_color = color.new(cBull, 65), bgcolor = cFvgUp)
+    label bl = na
+    if fvgLbl
+        bl := label.new(bar_index + fvgExt, math.avg(low, high[2]), "FVG", color = color(na),
+             textcolor = color.new(cBull, 20), style = label.style_label_left, size = tSize)
+    array.push(FG, Fvg.new(low, high[2], true, false, b, bl))
+
+if newBear
+    b2 = box.new(bar_index - 2, low[2], bar_index + fvgExt, high,
+         border_color = color.new(cBear, 65), bgcolor = cFvgDn)
+    label bl2 = na
+    if fvgLbl
+        bl2 := label.new(bar_index + fvgExt, math.avg(low[2], high), "FVG", color = color(na),
+             textcolor = color.new(cBear, 20), style = label.style_label_left, size = tSize)
+    array.push(FG, Fvg.new(low[2], high, false, false, b2, bl2))
+
+if array.size(FG) > fvgKeep
+    old = array.shift(FG)
+    box.delete(old.bx)
+    label.delete(old.lb)
+
+if array.size(FG) > 0
+    for i = array.size(FG) - 1 to 0
+        f = array.get(FG, i)
+        box.set_right(f.bx, bar_index + fvgExt)
+        if not na(f.lb)
+            label.set_x(f.lb, bar_index + fvgExt)
+            label.set_y(f.lb, math.avg(f.top, f.bot))
+        if not f.inv
+            if f.bull
+                if close < f.bot
+                    if ifvgOn
+                        f.inv  := true
+                        f.bull := false
+                        box.set_bgcolor(f.bx, cIfvgDn)
+                        box.set_border_color(f.bx, color.new(cBear, 55))
+                        if not na(f.lb)
+                            label.set_text(f.lb, "IFVG")
+                            label.set_textcolor(f.lb, color.new(cBear, 20))
+                    else
+                        box.delete(f.bx)
+                        label.delete(f.lb)
+                        array.remove(FG, i)
+                else if fvgShr and low < f.top
+                    f.top := math.max(low, f.bot)
+                    box.set_top(f.bx, f.top)
+            else
+                if close > f.top
+                    if ifvgOn
+                        f.inv  := true
+                        f.bull := true
+                        box.set_bgcolor(f.bx, cIfvgUp)
+                        box.set_border_color(f.bx, color.new(cBull, 55))
+                        if not na(f.lb)
+                            label.set_text(f.lb, "IFVG")
+                            label.set_textcolor(f.lb, color.new(cBull, 20))
+                    else
+                        box.delete(f.bx)
+                        label.delete(f.lb)
+                        array.remove(FG, i)
+                else if fvgShr and high > f.bot
+                    f.bot := math.min(high, f.top)
+                    box.set_bottom(f.bx, f.bot)
+        else
+            // inverted gaps die when price closes fully back through them
+            if f.bull and close < f.bot
+                box.delete(f.bx)
+                label.delete(f.lb)
+                array.remove(FG, i)
+            else if not f.bull and close > f.top
+                box.delete(f.bx)
+                label.delete(f.lb)
+                array.remove(FG, i)
+
+// ------------------------------ WATERMARK ------------------------------------
+var table brand = table.new(position.bottom_right, 1, 1)
+if barstate.islast and showBrand
+    table.cell(brand, 0, 0, "Swyx Trading", text_color = color.new(color.white, 40),
+         text_size = size.small, bgcolor = color(na))
+
+// -------------------------------- ALERTS --------------------------------------
+alertcondition(sweptHigh, "Liquidity swept – high", "Swyx Trading: buy-side liquidity swept")
+alertcondition(sweptLow,  "Liquidity swept – low",  "Swyx Trading: sell-side liquidity swept")
+alertcondition(newBull,   "Bullish FVG",            "Swyx Trading: bullish FVG formed")
+alertcondition(newBear,   "Bearish FVG",            "Swyx Trading: bearish FVG formed")
+alertcondition(smtHiSig,  "SMT at highs",           "Swyx Trading: SMT divergence at highs")
+alertcondition(smtLoSig,  "SMT at lows",            "Swyx Trading: SMT divergence at lows")
