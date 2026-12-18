@@ -1,12 +1,6 @@
 //@version=6
-// ============================================================================
-//                               SWYX TRADING
-//  Liquidity (1H / 4H / Daily) · Sweeps · Equal Highs/Lows · Sessions
-//  Session High/Low · SMT (live) · FVG · IFVG
-// ============================================================================
 indicator("Swyx Trading", "Swyx Trading", overlay = true, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
 
-// ───────────────────────────── TYPES ────────────────────────────────────────
 type Lvl
     float  px
     bool   isHigh
@@ -24,7 +18,6 @@ type Fvg
     box   bx
     label lb
 
-// ───────────────────────────── GROUPS ───────────────────────────────────────
 G_S = "Style"
 G_L = "1 - Liquidity  1H / 4H / Daily"
 G_E = "2 - Equal Highs / Lows"
@@ -32,7 +25,6 @@ G_T = "3 - Sessions"
 G_M = "4 - SMT (live)"
 G_F = "5 - FVG / IFVG"
 
-// ───────────────────────────── STYLE ────────────────────────────────────────
 cLiq      = input.color(color.white, "Liquidity / EQH-EQL color", group = G_S)
 cBull     = input.color(#26a69a, "Bullish", group = G_S, inline = "bb")
 cBear     = input.color(#ef5350, "Bearish", group = G_S, inline = "bb")
@@ -40,7 +32,6 @@ szIn      = input.string("Tiny", "Text size", options = ["Tiny", "Small", "Norma
 showBrand = input.bool(true, "Watermark", group = G_S)
 tSize     = szIn == "Tiny" ? size.tiny : szIn == "Small" ? size.small : size.normal
 
-// ──────────────────────── LIQUIDITY LEVELS ──────────────────────────────────
 liqOn     = input.bool(true, "Enable HTF liquidity", group = G_L)
 use60     = input.bool(true, "1H", group = G_L, inline = "ltf")
 use240    = input.bool(true, "4H", group = G_L, inline = "ltf")
@@ -52,7 +43,6 @@ liqLbl    = input.bool(true, "Labels", group = G_L, inline = "lo")
 keepSwept = input.bool(true, "Keep swept (dotted)", group = G_L, inline = "lo")
 sweepMode = input.string("Wick", "Sweep triggered by", options = ["Wick", "Close"], group = G_L)
 
-// ──────────────────────── EQUAL HIGHS / LOWS ────────────────────────────────
 eqOn   = input.bool(true, "Enable Equal H/L", group = G_E)
 eqPiv  = input.int(5, "Swing lookback", minval = 1, maxval = 50, group = G_E)
 eqTol  = input.float(0.08, "Tolerance (x ATR)", minval = 0.0, step = 0.01, group = G_E)
@@ -60,7 +50,6 @@ eqKeep = input.int(4, "Zones kept", minval = 1, maxval = 20, group = G_E)
 eqBox  = input.bool(true, "Zone box", group = G_E, inline = "eo")
 eqLbl  = input.bool(true, "Labels", group = G_E, inline = "eo")
 
-// ───────────────────────────── SESSIONS ─────────────────────────────────────
 sesOn    = input.bool(true, "Enable sessions", group = G_T)
 tzIn     = input.string("America/New_York", "Timezone", group = G_T, options = ["America/New_York", "America/Chicago", "Europe/London", "Europe/Budapest", "Europe/Berlin", "Asia/Tokyo", "Asia/Shanghai", "UTC"])
 s1On = input.bool(true,  "", group = G_T, inline = "s1")
@@ -84,7 +73,6 @@ sesLblOn = input.bool(true, "Name",      group = G_T, inline = "so")
 sesHlOn  = input.bool(true, "Keep session High/Low as liquidity", group = G_T)
 sesKeep  = input.int(2, "Sessions kept on chart", minval = 1, maxval = 20, group = G_T)
 
-// ───────────────────────────────  SMT  ──────────────────────────────────────
 smtOn    = input.bool(true, "Enable SMT", group = G_M)
 smtAuto  = input.bool(true, "Auto comparison symbol (NQ<->ES, EURUSD<->GBPUSD...)", group = G_M)
 smtSymIn = input.symbol("CME_MINI:ES1!", "Manual comparison symbol", group = G_M)
@@ -93,7 +81,6 @@ smtLive  = input.bool(true, "Live SMT (unconfirmed swing)", group = G_M)
 smtLbl   = input.bool(true, "Labels", group = G_M, inline = "mo")
 smtKeep  = input.int(6, "SMT kept", minval = 1, maxval = 30, group = G_M, inline = "mo")
 
-// ────────────────────────────  FVG / IFVG  ──────────────────────────────────
 fvgOn    = input.bool(true, "Enable FVG", group = G_F)
 fvgDisp  = input.bool(true, "Require displacement candle", group = G_F)
 fvgMin   = input.float(0.0, "Min. gap size (x ATR)", minval = 0.0, step = 0.05, group = G_F)
@@ -107,7 +94,6 @@ cFvgDn   = input.color(color.new(#ef5350, 85), "Bear FVG",  group = G_F, inline 
 cIfvgUp  = input.color(color.new(#26a69a, 70), "Bull IFVG", group = G_F, inline = "ic")
 cIfvgDn  = input.color(color.new(#ef5350, 70), "Bear IFVG", group = G_F, inline = "ic")
 
-// ════════════════════════════  ENGINE  ══════════════════════════════════════
 atr = ta.atr(14)
 
 var array<Lvl> LV = array.new<Lvl>()
@@ -136,8 +122,6 @@ sec60    = timeframe.in_seconds("60")
 sec240   = timeframe.in_seconds("240")
 secD     = timeframe.in_seconds("D")
 
-// ---------- HTF levels: built from chart bars, so each line starts at the
-// exact candle where the 1H / 4H / Daily high or low was made ---------------
 new60  = ta.change(time("60"))  != 0
 new240 = ta.change(time("240")) != 0
 newD   = ta.change(time("D"))   != 0
@@ -170,7 +154,6 @@ htfTrack(new60,  use60  and chartSec <= sec60,  "1H High",    "1H Low")
 htfTrack(new240, use240 and chartSec <= sec240, "4H High",    "4H Low")
 htfTrack(newD,   useD   and chartSec <= secD,   "Daily High", "Daily Low")
 
-// ---------- Equal highs / lows ---------------------------------------------
 var array<box> EQB = array.new<box>()
 ph = ta.pivothigh(high, eqPiv, eqPiv)
 pl = ta.pivotlow(low,  eqPiv, eqPiv)
@@ -202,7 +185,6 @@ if not na(pl)
     lastPL  := pl
     lastPLx := bar_index - eqPiv
 
-// ---------- Sessions --------------------------------------------------------
 sesDraw(bool on, string nm, simple string tm, color cl) =>
     var bool  prevIn = false
     var box   bx     = na
@@ -254,7 +236,6 @@ sesDraw(s2On, s2Nm, s2Tm, s2Cl)
 sesDraw(s3On, s3Nm, s3Tm, s3Cl)
 sesDraw(s4On, s4Nm, s4Tm, s4Cl)
 
-// ---------- Liquidity update + sweep detection ------------------------------
 sweptHigh = false
 sweptLow  = false
 if array.size(LV) > 0
@@ -289,7 +270,6 @@ if array.size(LV) > 0
                 if not na(o.lb)
                     label.set_x(o.lb, bar_index + liqExt)
 
-// ------------------------------- SMT ----------------------------------------
 tkr = syminfo.ticker
 isNq  = str.contains(tkr, "NQ") or str.contains(tkr, "NDX") or str.contains(tkr, "NAS")
 isEs  = str.contains(tkr, "ES") or str.contains(tkr, "SPX") or str.contains(tkr, "SPY")
@@ -357,7 +337,6 @@ if not na(spl)
     refPLx := bar_index - smtPiv
     refCL  := cNow2
 
-// ---- live (unconfirmed) SMT -------------------------------------------------
 var line  liveHiL = na
 var label liveHiB = na
 var line  liveLoL = na
@@ -379,7 +358,6 @@ if smtOn and smtLive and barstate.islast
             if smtLbl
                 liveLoB := label.new(bar_index, low, "SMT live", color = color(na), textcolor = cBull, style = label.style_label_up, size = tSize)
 
-// ----------------------------- FVG / IFVG ------------------------------------
 var array<Fvg> FG = array.new<Fvg>()
 
 dispUp = not fvgDisp or close[1] > open[1]
@@ -461,12 +439,10 @@ if array.size(FG) > 0
                 label.delete(f.lb)
                 array.remove(FG, i)
 
-// ------------------------------ WATERMARK ------------------------------------
 var table brand = table.new(position.bottom_right, 1, 1)
 if barstate.islast and showBrand
     table.cell(brand, 0, 0, "Swyx Trading", text_color = color.new(color.white, 40), text_size = size.small, bgcolor = color(na))
 
-// -------------------------------- ALERTS --------------------------------------
 alertcondition(sweptHigh, "Liquidity swept - high", "Swyx Trading: buy-side liquidity swept")
 alertcondition(sweptLow,  "Liquidity swept - low",  "Swyx Trading: sell-side liquidity swept")
 alertcondition(newBull,   "Bullish FVG",            "Swyx Trading: bullish FVG formed")
