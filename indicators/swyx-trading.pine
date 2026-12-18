@@ -136,26 +136,39 @@ sec60    = timeframe.in_seconds("60")
 sec240   = timeframe.in_seconds("240")
 secD     = timeframe.in_seconds("D")
 
-// ---------- HTF data (non repainting: previous closed HTF candle) ----------
-[h60,  l60]  = request.security(syminfo.tickerid, "60",  [high[1], low[1]], lookahead = barmerge.lookahead_on)
-[h240, l240] = request.security(syminfo.tickerid, "240", [high[1], low[1]], lookahead = barmerge.lookahead_on)
-[hD,   lD]   = request.security(syminfo.tickerid, "D",   [high[1], low[1]], lookahead = barmerge.lookahead_on)
-
+// ---------- HTF levels: built from chart bars, so each line starts at the
+// exact candle where the 1H / 4H / Daily high or low was made ---------------
 new60  = ta.change(time("60"))  != 0
 new240 = ta.change(time("240")) != 0
 newD   = ta.change(time("D"))   != 0
 
-if liqOn and use60 and new60 and chartSec <= sec60
-    mkLvl(h60, true,  "1H High", bar_index, cLiq, liqKeep, liqLbl)
-    mkLvl(l60, false, "1H Low",  bar_index, cLiq, liqKeep, liqLbl)
+htfTrack(bool isNew, bool enabled, string tagH, string tagL) =>
+    var float rh  = na
+    var int   rhx = na
+    var float rl  = na
+    var int   rlx = na
+    var bool  started = false
+    if isNew
+        if started and enabled and liqOn
+            mkLvl(rh, true,  tagH, rhx, cLiq, liqKeep, liqLbl)
+            mkLvl(rl, false, tagL, rlx, cLiq, liqKeep, liqLbl)
+        rh  := high
+        rhx := bar_index
+        rl  := low
+        rlx := bar_index
+        started := true
+    else
+        if not na(rh) and high > rh
+            rh  := high
+            rhx := bar_index
+        if not na(rl) and low < rl
+            rl  := low
+            rlx := bar_index
+    true
 
-if liqOn and use240 and new240 and chartSec <= sec240
-    mkLvl(h240, true,  "4H High", bar_index, cLiq, liqKeep, liqLbl)
-    mkLvl(l240, false, "4H Low",  bar_index, cLiq, liqKeep, liqLbl)
-
-if liqOn and useD and newD and chartSec <= secD
-    mkLvl(hD, true,  "Daily High", bar_index, cLiq, liqKeep, liqLbl)
-    mkLvl(lD, false, "Daily Low",  bar_index, cLiq, liqKeep, liqLbl)
+htfTrack(new60,  use60  and chartSec <= sec60,  "1H High",    "1H Low")
+htfTrack(new240, use240 and chartSec <= sec240, "4H High",    "4H Low")
+htfTrack(newD,   useD   and chartSec <= secD,   "Daily High", "Daily Low")
 
 // ---------- Equal highs / lows ---------------------------------------------
 var array<box> EQB = array.new<box>()
@@ -261,12 +274,12 @@ if array.size(LV) > 0
                     sweptLow := true
                 if keepSwept
                     line.set_style(o.ln, line.style_dotted)
-                    line.set_color(o.ln, color.new(o.col, 55))
+                    line.set_color(o.ln, color.new(o.col, 25))
                     line.set_x2(o.ln, bar_index)
                     if not na(o.lb)
                         label.set_x(o.lb, bar_index)
                         label.set_text(o.lb, o.tag + " x")
-                        label.set_textcolor(o.lb, color.new(o.col, 45))
+                        label.set_textcolor(o.lb, color.new(o.col, 25))
                 else
                     line.delete(o.ln)
                     label.delete(o.lb)
